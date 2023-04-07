@@ -266,12 +266,24 @@ def CHI2(pars, data, eq=None, mflags=[True, True, True], xip=True, xim=True,  mo
     taus = data['taus']
     rhos = data['rhos']
     cov_taus = data['cov_taus']
+    # print('tau',taus)
+    # print('rho',rhos)
+    # print('taucov',cov_taus.shape)
+    
+    # Hartlap correction. WARNING: Currently needs to be hardcoded in.
+    n_realizations = 500
+    n_bins = 10
+    f_hartlap = (1+(n_realizations-6*n_bins-1.)/(n_realizations-2))
+    # print(f_hartlap)
+    cov_taus = cov_taus * f_hartlap
+    
     cov_rhos = data['cov_rhos']
     dvect =  datavector(taus, eq=eq, xip=xip, xim=xim)
     dcov_mat = datacov(cov_taus, len(taus[0]),  eq=eq, xip=xip, xim=xim)
     mvect =  modelvector(pars, rhos,  eq=eq, mflags=mflags, xip=xip, xim=xim)
     mcov_mat = modelcov(pars, cov_rhos,  len(rhos[0]),  eq=eq, mflags=mflags, xip=xip, xim=xim)
     val=chi2(mvect, dvect, mcov_mat, dcov_mat, moderr=moderr )
+    # print(val)
     return val
 
 def chi2(modelvec, datavec,  covmodel, covdata,  moderr=False ):
@@ -309,6 +321,7 @@ def chi2nu(pars, data, eq=None, mflags=[True, True, True], xip=True, xim=True,  
     
 def minimizeCHI2(data, initial_guess, eq=None,  mflags=[True, True, True], xip=True, xim=False, moderr=False):
     import scipy.optimize as optimize
+    # print(data, initial_guess)
     result = optimize.minimize(CHI2, initial_guess,args=(data,eq,mflags, xip, xim, moderr), method='Nelder-Mead', tol=1e-6)
 
     dof = ndof(data, eq=eq, mflags=mflags, xip=xip, xim=xim)
