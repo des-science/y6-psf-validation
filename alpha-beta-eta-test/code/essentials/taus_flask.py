@@ -1,4 +1,4 @@
-today = '08-19-19_'
+today = '20230406'
 import numpy as np
 import os
 
@@ -48,7 +48,7 @@ def main():
     from astropy.io import fits
     import numpy as np
     from src.runcorr import measure_tau
-    from src.read_cats import read_data, toList, read_flask
+    from src.read_cats import read_data, toList, read_flask, read_pkdgrav
     import h5py as h
     
     args = parse_args()
@@ -62,17 +62,17 @@ def main():
         if not os.path.exists(outpath): raise
     
   
-    #Reading Mike stars catalog
-    keys = ['ra', 'dec','obs_e1', 'obs_e2', 'obs_T',
-            'piff_e1', 'piff_e2', 'piff_T', 'mag']
+    #Reading Piff catalog
+    keys = ['RA', 'DEC','G1_DATA', 'G2_DATA', 'T_DATA',
+            'G1_MODEL', 'G2_MODEL', 'T_MODEL']
  
     exps = toList(args.exps_file)
     data_stars, bands, tilings = read_data(exps, args.piff_cat , keys,
                                      limit_bands=args.bands,
                                      use_reserved=args.use_reserved)
     print("Objects",  len(data_stars))
-    data_stars = data_stars[data_stars['mag']<20]
-    print("Objects with magnitude <20",  len(data_stars))
+#    data_stars = data_stars[data_stars['mag']<20]
+#    print("Objects with magnitude <20",  len(data_stars))
 
     bin_config = dict( sep_units = 'arcmin', min_sep = 0.1, max_sep = 250, nbins = 20,)
     #bin_config = dict( sep_units = 'arcmin', min_sep = 0.1, max_sep = 1.0, nbins = 10,)
@@ -80,11 +80,12 @@ def main():
     #bin_config = dict(sep_units = 'arcmin' , bin_slop = 0.1, min_sep = 0.1, max_sep = 300, bin_size = 0.2)
     flip = [args.g1flip, args.g2flip]
     ck=args.cookie
-    for seed in range (args.seed, 1000):
-        for zbin in range(args.zbin, 5):
+    # TODO: change seed and zbin ranges
+    for seed in range (args.seed, 200):
+        for zbin in range(args.zbin, 2):
             #SKIP ALREADY PROCESS OR missing flask cats
-            outname = os.path.join(outpath, 'taus_src-cat_s%d_z%d_ck%d.fits'%(seed,zbin, ck  ))
-            inname = os.path.join(args.flask_cat, 'src-cat_s%d_z%d_ck%d.fits'%(seed,zbin, ck  ))
+            outname = os.path.join(outpath, 'taus_seed__fid_%i.fits'%(seed))
+            inname = os.path.join(args.flask_cat, 'seed__fid_%i.fits'%(seed))
             if os.path.isfile(outname):
                 print(outname, "Already exist. Skipping")
                 continue
@@ -93,8 +94,9 @@ def main():
                 continue
             #creating tempfile to avoid repeation when running different cpus 
             new_file = open(outname, "w")
-            
-            data_galaxies =  read_flask(args.flask_cat, seed, zbin, ck, flip=flip)
+ 
+            # data_galaxies =  read_flask(args.flask_cat, seed, zbin, ck, flip=flip)
+            data_galaxies = read_pkdgrav(args.flask_cat, seed, zbin)
             print("Total objects in catalog:", len(data_galaxies))
             tau0, tau2, tau5= measure_tau( data_stars , data_galaxies,
                                            bin_config, mod=args.mod)
@@ -145,8 +147,8 @@ def main():
             hdul[4].header['QUANT2'] = 'PqR'; hdul[5].header['QUANT2'] = 'PqR'
             hdul[6].header['QUANT1'] = 'GeR'; hdul[7].header['QUANT1'] = 'GeR'
             hdul[6].header['QUANT2'] = 'PwR'; hdul[7].header['QUANT2'] = 'PwR'
-            
-            outname = os.path.join(outpath, 'taus_src-cat_s%d_z%d_ck%d.fits'%(seed,zbin, ck  ))
+ 
+            # outname = os.path.join(outpath, 'taus_src-cat_s%d_z%d_ck%d.fits'%(seed,zbin, ck  ))
             hdul.writeto(outname, overwrite=True)
             
         args.zbin = 1
