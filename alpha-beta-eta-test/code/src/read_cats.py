@@ -598,11 +598,11 @@ def read_pkdgrav(fcatpath, seed, zbin=None, ck=None, keys=None):
         for key in keys: formats.append('f4')
         data = np.recarray(shape=(nrows,), formats=formats, names=keys)
         for key in keys:
-            data[key] = np.array(cat[key])
+            data[key] = np.array(d['sources'][0][key])
     else:
         formats = ['f4', 'f4', 'f4', 'f4']
         data = np.recarray(shape=(nrows,), formats=formats, names=outkeys)
-        for i in range(4):  data[outkeys[i]] = np.array(cat[inkeys[i]])
+        for i in range(4):  data[outkeys[i]] = np.array(d['sources'][0][inkeys[i]])
     print('made recarray for sim shear catalog %i'%seed)
     return data
 
