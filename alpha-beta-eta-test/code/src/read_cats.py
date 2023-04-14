@@ -593,6 +593,7 @@ def read_pkdgrav(fcatpath, seed, zbin=None, ck=None, keys=None):
     inkeys = ['ra','dec','e1','e2']
     outkeys = ['ra','dec','e_1','e_2']
 
+    nrows = len(d['sources'][0]['ra'])
     if keys is not None:
         formats = []
         for key in keys: formats.append('f4')
