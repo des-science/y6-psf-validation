@@ -270,10 +270,12 @@ def CHI2(pars, data, eq=None, mflags=[True, True, True], xip=True, xim=True,  mo
     # print('rho',rhos)
     # print('taucov',cov_taus.shape)
     
-    # Hartlap correction. WARNING: Currently needs to be hardcoded in.
+    # Hartlap correction. WARNING: n_realizations currently needs to be hardcoded in.
     n_realizations = 500
-    n_bins = 10
-    f_hartlap = (1+(n_realizations-6*n_bins-1.)/(n_realizations-2))
+    n_bins = cov_taus.shape[0]
+    # TODO: figure out which correction is correct
+    f_hartlap = (n_realizations-n_bins-2.)/(n_realizations-1)
+    # f_hartlap = (1+(n_realizations-n_bins-1.)/(n_realizations-2))
     # print(f_hartlap)
     cov_taus = cov_taus * f_hartlap
     
