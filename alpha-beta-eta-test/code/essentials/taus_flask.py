@@ -1,6 +1,7 @@
 today = '20230406'
 import numpy as np
-import os
+import os,sys
+sys.path.append('../src')
 
 def parse_args():
     import argparse
@@ -47,8 +48,8 @@ def parse_args():
 def main():
     from astropy.io import fits
     import numpy as np
-    from src.runcorr import measure_tau
-    from src.read_cats import read_data, toList, read_flask, read_pkdgrav
+    from runcorr import measure_tau
+    from read_cats import read_data_y6, toList, read_flask, read_pkdgrav
     import h5py as h
     
     args = parse_args()
@@ -66,11 +67,8 @@ def main():
     keys = ['RA', 'DEC','G1_DATA', 'G2_DATA', 'T_DATA',
             'G1_MODEL', 'G2_MODEL', 'T_MODEL']
  
-    exps = toList(args.exps_file)
-    data_stars, bands, tilings = read_data(exps, args.piff_cat , keys,
-                                     limit_bands=args.bands,
-                                     use_reserved=args.use_reserved)
-    print("Objects",  len(data_stars))
+    data_stars = read_data_y6(args.piff_cat, keys, args.bands,)
+    print("Objects",  len(data_stars[keys[0]]))
 #    data_stars = data_stars[data_stars['mag']<20]
 #    print("Objects with magnitude <20",  len(data_stars))
 
@@ -85,7 +83,7 @@ def main():
         for zbin in range(args.zbin, 2):
             #SKIP ALREADY PROCESS OR missing flask cats
             outname = os.path.join(outpath, 'taus_seed__fid_%i.fits'%(seed))
-            inname = os.path.join(args.flask_cat, 'seed__fid_%i.fits'%(seed))
+            inname = os.path.join(args.flask_cat, 'seed__fid_%i.pkl'%(seed))
             if os.path.isfile(outname):
                 print(outname, "Already exist. Skipping")
                 continue
@@ -96,7 +94,7 @@ def main():
             new_file = open(outname, "w")
  
             # data_galaxies =  read_flask(args.flask_cat, seed, zbin, ck, flip=flip)
-            data_galaxies = read_pkdgrav(args.flask_cat, seed, zbin)
+            data_galaxies = read_pkdgrav(inname, seed, zbin)
             print("Total objects in catalog:", len(data_galaxies))
             tau0, tau2, tau5= measure_tau( data_stars , data_galaxies,
                                            bin_config, mod=args.mod)
