@@ -8,7 +8,7 @@ import os
 import sys
 import numpy as np
 import fitsio
-from src.toFocal import toFocal
+from toFocal import toFocal
 
 def toList(filename):
     if filename != '':
@@ -380,6 +380,29 @@ def read_data(exps, work, keys, limit_bands=None, prefix='piff', use_reserved=Fa
 
     return data, bands, tiling
 
+
+def read_data_y6(datafile, keys, bands):
+
+    from astropy.io import fits
+    all_keys = keys
+    all_data = { key : [] for key in all_keys }
+
+    cat = fits.open(datafile)
+    d_ = cat[1].data
+    msk = None
+    for b in range(len(bands)):
+        if msk is None:
+            msk = ((d_.field("BAND") == bands[b]))
+        else:
+            msk = (msk | (d_.field("BAND") == bands[b]))
+    
+    
+    for key in keys:
+        all_data[key] = d_[key][msk]
+
+    return all_data
+
+
 def read_data_stars(exps, work, keys, limit_bands=None, prefix='piff', use_reserved=False, frac=1.,  verbose=False):
     data_stars, bands, tilings = read_data(exps, work , keys,
                                            limit_bands=limit_bands,
@@ -588,7 +611,7 @@ def read_pkdgrav(fcatpath, seed, zbin=None, ck=None, keys=None):
     to format compatible with tau stats calculation (recarray).
     """
     import pickle
-    with open('seed__fid_%i.pkl'%seed, 'rb') as f
+    with open(fcatpath, 'rb') as f:
         d=pickle.load(f)
     inkeys = ['ra','dec','e1','e2']
     outkeys = ['ra','dec','e_1','e_2']
