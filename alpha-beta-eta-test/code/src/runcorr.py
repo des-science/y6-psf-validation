@@ -1,4 +1,336 @@
-def measure_tau(data_stars, data_galaxies, bin_config, prefix='piff', mod=True, obs=False):
+import os
+import treecorr
+import numpy as np
+
+# TODO: WIP: not compatible with providing a filename for `data'. Can only give a recarray
+def measure_rho_y6(data, patch_centers=None, min_sep=0.5, max_sep=250., subtract_mean=False, do_rho0=True, low_mem=False, parallel=False, var_method='shot', save=False, output_dir=None, version=None):
+    """Compute the rho statistics (2nd-order PSF-PSF correlations)
+    for the Y6 HSM Piff catalog.
+    """
+
+    if parallel:
+        from mpi4py import MPI
+        comm = MPI.COMM_WORLD
+        rank = comm.Get_rank()
+    else:
+        comm = None
+        rank = 0
+
+#     if subtract_mean:
+#         meansub_suffix = '_MEANSUB'
+#     else:
+#         meansub_suffix = ''
+# 
+#     # Setup catalog and correlation configs
+#     econfig = dict(
+#         ra_col='RA',
+#         dec_col='DEC',
+#         ra_units='deg',
+#         dec_units='deg',
+#         g1_col='G1_DATA%s'%meansub_suffix,
+#         g2_col='G2_DATA%s'%meansub_suffix,
+#         patch_centers = patch_centers
+#     )
+# 
+#     qconfig = dict(
+#         ra_col='RA',
+#         dec_col='DEC',
+#         ra_units='deg',
+#         dec_units='deg',
+#         g1_col='DELTA_G1%s'%meansub_suffix,
+#         g2_col='DELTA_G2%s'%meansub_suffix,
+#         patch_centers = patch_centers
+#     )
+# 
+#     wconfig = dict(
+#         ra_col='RA',
+#         dec_col='DEC',
+#         ra_units='deg',
+#         dec_units='deg',
+#         g1_col='G1_X_DELTAT%s'%meansub_suffix,
+#         g2_col='G2_X_DELTAT%s'%meansub_suffix,
+#         patch_centers = patch_centers
+#     )
+    ra = data['RA']
+    dec = data['DEC']
+    e1 = data['G1_DATA']
+    e2 = data['G2_DATA']
+    T = data['T_DATA']
+    p_e1 = data['G1_MODEL']
+    p_e2 = data['G2_MODEL']
+    p_T = data['T_MODEL']
+
+    q1 = e1-p_e1
+    q2 = e2-p_e2
+    dt = (T-p_T)/T
+    w1 = e1 * dt
+    w2 = e2 * dt
+
+    print('mean e = ',np.mean(e1),np.mean(e2))
+    print('std e = ',np.std(e1),np.std(e2))
+    print('mean T = ',np.mean(T))
+    print('std T = ',np.std(T))
+    print('mean de = ',np.mean(q1),np.mean(q2))
+    print('std de = ',np.std(q1),np.std(q2))
+    print('mean dT = ',np.mean(T-p_T))
+    print('std dT = ',np.std(T-p_T))
+    print('mean dT/T = ',np.mean(dt))
+    print('std dT/T = ',np.std(dt))
+    if subtract_mean:
+        e1 -= np.mean(e1)
+        e2 -= np.mean(e2)
+        q1 -= np.mean(q1)
+        q2 -= np.mean(q2)
+        w1 -= np.mean(w1)
+        w2 -= np.mean(w2)
+        dt -= np.mean(dt)
+
+    ecat = treecorr.Catalog(ra=ra, dec=dec, ra_units='deg', dec_units='deg',
+                            g1=e1, g2=e2, patch_centers=patch_centers)
+    qcat = treecorr.Catalog(ra=ra, dec=dec, ra_units='deg', dec_units='deg',
+                            g1=q1, g2=q2, patch_centers=patch_centers)
+    wcat = treecorr.Catalog(ra=ra, dec=dec, ra_units='deg', dec_units='deg', 
+                            g1=w1, g2=w2, k=dt, patch_centers=patch_centers)
+
+    ecat.name = 'ecat'
+    qcat.name = 'qcat'
+    wcat.name = 'wcat'
+
+    bin_config = dict(
+        sep_units = 'arcmin',
+        bin_slop = 0.1,
+        min_sep = min_sep,
+        max_sep = max_sep,
+        bin_size = 0.2,
+        var_method = var_method
+    )
+
+    pairs = [ (qcat, qcat),
+              (ecat, qcat),
+              (wcat, wcat),
+              (qcat, wcat),
+              (ecat, wcat) ]
+
+    if do_rho0:
+        pairs.append( (ecat, ecat) )
+
+    results = []
+
+    for (cat1, cat2) in pairs:
+        print('Doing correlation of %s vs %s'%(cat1.name, cat2.name))
+
+        rho = treecorr.GGCorrelation(bin_config, verbose=2)
+
+        if cat1 is cat2:
+            rho.process(cat1, low_mem=low_mem, comm=comm)
+        else:
+            rho.process(cat1, cat2, low_mem=low_mem, comm=comm)
+
+        if rank == 0:
+            print('mean xi+ = ',rho.xip.mean())
+            print('mean xi- = ',rho.xim.mean())
+            if save:
+                if not os.path.exists(output_dir):
+                    os.mkdir(output_dir)
+                stats_fn = os.path.join(output_dir,
+                '%s_%s_stats_%s.fits'%(cat1.name, cat2.name, version))
+                print('Writing stats to: ', stats_fn)
+                if patch_centers is not None:
+                    gg.write(stats_fn, write_patch_results=True)
+                else:
+                    gg.write(stats_fn)
+            results.append(rho)
+
+    return results
+
+
+def measure_tau_y6(star_data, gal_data, patch_centers=None, min_sep=0.5, max_sep=250,
+                   do_tau0=True, do_tau2=True, do_tau5=True, low_mem=False, parallel=False, var_method='shot', save=False, output_dir=None, version=None):
+    """Compute the tau statistics (2nd-order galaxy-PSF correlations),
+    with option to use patches for  multiprocessing and/or low-memory usage.
+    """
+
+    if parallel:
+        from mpi4py import MPI
+        comm = MPI.COMM_WORLD
+        rank = comm.Get_rank()
+    else:
+        comm = None
+        rank = 0
+
+    # Setup catalog and correlation configs
+    econfig = dict(
+        ra_col='RA',
+        dec_col='DEC',
+        ra_units='deg',
+        dec_units='deg',
+        g1_col='G1_DATA_MEANSUB',
+        g2_col='G2_DATA_MEANSUB',
+        patch_centers = patch_centers
+    )
+
+    qconfig = dict(
+        ra_col='RA',
+        dec_col='DEC',
+        ra_units='deg',
+        dec_units='deg',
+        g1_col='DELTA_G1_MEANSUB',
+        g2_col='DELTA_G2_MEANSUB',
+        patch_centers = patch_centers
+    )
+
+    wconfig = dict(
+        ra_col='RA',
+        dec_col='DEC',
+        ra_units='deg',
+        dec_units='deg',
+        g1_col='G1_X_DELTAT_MEANSUB',
+        g2_col='G2_X_DELTAT_MEANSUB',
+        patch_centers = patch_centers
+    )
+
+    galconfig = dict(
+        ra_col='ra',
+        dec_col='dec',
+        ra_units='deg',
+        dec_units='deg',
+        g1_col='g1',
+        g2_col='g2',
+        patch_centers = patch_centers
+    )
+
+    ggconfig = dict(
+        sep_units = 'arcmin',
+        bin_slop = 0.1,
+        min_sep = min_sep,
+        max_sep = max_sep,
+        bin_size = 0.2,
+        var_method = var_method
+    )
+
+    print('Loading catalogs as treecorr Catalogs.')
+    ecat = treecorr.Catalog(star_data, econfig)
+    qcat = treecorr.Catalog(star_data, qconfig)
+    wcat = treecorr.Catalog(star_data, wconfig)
+    gcat = treecorr.Catalog(gal_data, galconfig)
+
+    ecat.name = 'ecat'
+    qcat.name = 'qcat'
+    wcat.name = 'wcat'
+    gcat.name = 'gcat'
+
+    pairs = []
+
+    if do_tau0:
+        pairs.append((gcat, ecat))
+    if do_tau2:
+        pairs.append((gcat, qcat))
+    if do_tau5:
+        pairs.append((gcat, wcat))
+
+    results = []
+
+    for (cat1, cat2) in pairs:
+        print('Doing correlation of %s vs %s'%(cat1.name, cat2.name))
+
+        gg = treecorr.GGCorrelation(ggconfig, verbose=2)
+
+        gg.process(cat1, cat2, low_mem=low_mem, comm=comm)
+
+        if rank == 0:
+            print('mean xi+ = ',gg.xip.mean())
+            print('mean xi- = ',gg.xim.mean())
+            if save:
+                if not os.path.exists(output_dir):
+                    os.mkdir(output_dir)
+                stats_fn = os.path.join(output_dir,
+                '%s_%s_stats_%s.fits'%(cat1.name, cat2.name, version))
+                print('Writing stats to: ', stats_fn)
+                if patch_centers is not None:
+                    gg.write(stats_fn, write_patch_results=True)
+                else:
+                    gg.write(stats_fn)
+            results.append(gg)
+ 
+    return results
+
+
+def measure_rho_y3(data, bin_config,  prefix='piff', mod=True,  obs=False ):
+    """Compute the rho statistics
+    """
+    import treecorr
+    import numpy as np
+
+    e1 = data['obs_e1']
+    e2 = data['obs_e2']
+    p_e1 = data[prefix+'_e1']
+    p_e2 = data[prefix+'_e2']
+    T = data['obs_T']
+    p_T = data[prefix+'_T']
+
+    de1 = e1-p_e1
+    de2 = e2-p_e2
+    dt = (T-p_T)/T
+    w1 = p_e1*dt
+    w2 = p_e2*dt
+    w1obs = e1*dt 
+    w2obs = e2*dt 
+        
+    
+    #Modified ellipticities
+    if(mod):
+        e1 = e1 - np.array(np.mean(e1))
+        e2 = e2 - np.array(np.mean(e2))       
+        p_e1 = p_e1 - np.array(np.mean(p_e1))
+        p_e2 = p_e2 - np.array(np.mean(p_e2))
+        de1 = de1 - np.array(np.mean(de1))
+        de2 = de2 - np.array(np.mean(de2))
+        w1 = w1 - np.array(np.mean(w1))
+        w2 = w2 - np.array(np.mean(w2))
+        w1obs = w1obs - np.array(np.mean(w1obs))
+        w2obs = w2obs - np.array(np.mean(w2obs))
+        
+    ra = data['ra']
+    dec = data['dec']
+    print('ra = ',ra)
+    print('dec = ',dec)
+    if(obs):
+        ecat = treecorr.Catalog(ra=ra, dec=dec, ra_units='deg', dec_units='deg', g1=e1, g2=e2)
+        decat = treecorr.Catalog(ra=ra, dec=dec, ra_units='deg', dec_units='deg', g1=de1, g2=de2)
+        wcat = treecorr.Catalog(ra=ra, dec=dec, ra_units='deg', dec_units='deg', g1=w1obs, g2=w2obs)
+    else:
+        ecat = treecorr.Catalog(ra=ra, dec=dec, ra_units='deg', dec_units='deg', g1=p_e1, g2=p_e2)
+        decat = treecorr.Catalog(ra=ra, dec=dec, ra_units='deg', dec_units='deg', g1=de1, g2=de2)
+        #wcat = treecorr.Catalog(ra=ra, dec=dec, ra_units='deg', dec_units='deg', g1=w1, g2=w2)
+        wcat = treecorr.Catalog(ra=ra, dec=dec, ra_units='deg', dec_units='deg', g1=w1obs, g2=w2obs)
+    ecat.name = 'ecat'
+    decat.name = 'decat'
+    wcat.name = 'wcat'
+    
+  
+
+    results = []
+    for (cat1, cat2) in [(ecat, ecat), 
+                         (decat, decat),
+                          (decat, ecat),
+                          (wcat, wcat),
+                          (decat, wcat),
+                          (ecat, wcat) ]:
+        print('Doing correlation of %s vs %s'%(cat1.name, cat2.name))
+
+        rho = treecorr.GGCorrelation(bin_config, verbose=2)
+
+        if cat1 is cat2:
+            rho.process(cat1)
+        else:
+            rho.process(cat1, cat2)
+        print('mean xi+ = ',rho.xip.mean())
+        print('mean xi- = ',rho.xim.mean())
+        results.append(rho)
+
+    return results
+
+def measure_tau_y3(data_stars, data_galaxies, bin_config, prefix='piff', mod=True, obs=False):
     """Compute the tau statistics
     """
     import gc
@@ -83,82 +415,7 @@ def measure_tau(data_stars, data_galaxies, bin_config, prefix='piff', mod=True, 
     print('All correlations done sucessfully')
     return results
 
-def measure_rho(data, bin_config,  prefix='piff', mod=True,  obs=False ):
-    """Compute the rho statistics
-    """
-    import treecorr
-    import numpy as np
-
-    e1 = data['obs_e1']
-    e2 = data['obs_e2']
-    p_e1 = data[prefix+'_e1']
-    p_e2 = data[prefix+'_e2']
-    T = data['obs_T']
-    p_T = data[prefix+'_T']
-
-    de1 = e1-p_e1
-    de2 = e2-p_e2
-    dt = (T-p_T)/T
-    w1 = p_e1*dt
-    w2 = p_e2*dt
-    w1obs = e1*dt 
-    w2obs = e2*dt 
-        
-    
-    #Modified ellipticities
-    if(mod):
-        e1 = e1 - np.array(np.mean(e1))
-        e2 = e2 - np.array(np.mean(e2))       
-        p_e1 = p_e1 - np.array(np.mean(p_e1))
-        p_e2 = p_e2 - np.array(np.mean(p_e2))
-        de1 = de1 - np.array(np.mean(de1))
-        de2 = de2 - np.array(np.mean(de2))
-        w1 = w1 - np.array(np.mean(w1))
-        w2 = w2 - np.array(np.mean(w2))
-        w1obs = w1obs - np.array(np.mean(w1obs))
-        w2obs = w2obs - np.array(np.mean(w2obs))
-        
-    ra = data['ra']
-    dec = data['dec']
-    print('ra = ',ra)
-    print('dec = ',dec)
-    if(obs):
-        ecat = treecorr.Catalog(ra=ra, dec=dec, ra_units='deg', dec_units='deg', g1=e1, g2=e2)
-        decat = treecorr.Catalog(ra=ra, dec=dec, ra_units='deg', dec_units='deg', g1=de1, g2=de2)
-        wcat = treecorr.Catalog(ra=ra, dec=dec, ra_units='deg', dec_units='deg', g1=w1obs, g2=w2obs)
-    else:
-        ecat = treecorr.Catalog(ra=ra, dec=dec, ra_units='deg', dec_units='deg', g1=p_e1, g2=p_e2)
-        decat = treecorr.Catalog(ra=ra, dec=dec, ra_units='deg', dec_units='deg', g1=de1, g2=de2)
-        #wcat = treecorr.Catalog(ra=ra, dec=dec, ra_units='deg', dec_units='deg', g1=w1, g2=w2)
-        wcat = treecorr.Catalog(ra=ra, dec=dec, ra_units='deg', dec_units='deg', g1=w1obs, g2=w2obs)
-    ecat.name = 'ecat'
-    decat.name = 'decat'
-    wcat.name = 'wcat'
-    
-  
-
-    results = []
-    for (cat1, cat2) in [(ecat, ecat), 
-                         (decat, decat),
-                          (decat, ecat),
-                          (wcat, wcat),
-                          (decat, wcat),
-                          (ecat, wcat) ]:
-        print('Doing correlation of %s vs %s'%(cat1.name, cat2.name))
-
-        rho = treecorr.GGCorrelation(bin_config, verbose=2)
-
-        if cat1 is cat2:
-            rho.process(cat1)
-        else:
-            rho.process(cat1, cat2)
-        print('mean xi+ = ',rho.xip.mean())
-        print('mean xi- = ',rho.xim.mean())
-        results.append(rho)
-
-    return results
-
-def measure_xi(data_galaxies, bin_config, mod=True):
+def measure_xi_y3(data_galaxies, bin_config, mod=True):
     """Compute the xi statistics
     """
     import numpy as np
@@ -200,7 +457,7 @@ def measure_xi(data_galaxies, bin_config, mod=True):
     print('All correlations done sucessfully')
     return results
 
-def measure_npairs(data_stars, data_galaxies, bin_config, prefix='piff', mod=True):
+def measure_npairs_y3(data_stars, data_galaxies, bin_config, prefix='piff', mod=True):
     import numpy as np
     import treecorr
 
