@@ -207,6 +207,7 @@ def measure_tau_y6(star_data, gal_data, patch_centers=None, min_sep=0.5, max_sep
             dec_units='deg',
             g1_col='g1',
             g2_col='g2',
+            w_col='w',
             patch_centers = patch_centers
         )
 
