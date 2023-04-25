@@ -136,9 +136,9 @@ def measure_rho_y6(data, patch_centers=None, min_sep=0.5, max_sep=250., subtract
                 '%s_%s_stats_%s.fits'%(cat1.name, cat2.name, version))
                 print('Writing stats to: ', stats_fn)
                 if patch_centers is not None:
-                    gg.write(stats_fn, write_patch_results=True)
+                    rho.write(stats_fn, write_patch_results=True)
                 else:
-                    gg.write(stats_fn)
+                    rho.write(stats_fn)
             results.append(rho)
 
     return results
