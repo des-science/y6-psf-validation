@@ -381,24 +381,16 @@ def read_data(exps, work, keys, limit_bands=None, prefix='piff', use_reserved=Fa
     return data, bands, tiling
 
 
-def read_data_y6(datafile, keys, bands):
+def read_data_y6(datafile, keys):
 
-    from astropy.io import fits
+    import fitsio as fio
     all_keys = keys
     all_data = { key : [] for key in all_keys }
 
-    cat = fits.open(datafile)
-    d_ = cat[1].data
-    msk = None
-    for b in range(len(bands)):
-        if msk is None:
-            msk = ((d_.field("BAND") == bands[b]))
-        else:
-            msk = (msk | (d_.field("BAND") == bands[b]))
-    
-    
+    d_ = fio.read(datafile)
+
     for key in keys:
-        all_data[key] = d_[key][msk]
+        all_data[key] = d_[key]
 
     return all_data
 
