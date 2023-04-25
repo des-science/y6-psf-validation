@@ -388,7 +388,6 @@ def read_data_y6(datafile, keys):
     all_data = { key : [] for key in all_keys }
 
     d_ = fio.read(datafile)
-
     for key in keys:
         all_data[key] = d_[key]
 
@@ -569,6 +568,22 @@ def read_metacal(filename,  keys,  zbin=None,  nz_source_file=None,  weights=Non
     print('Metal read sucesfully',  len(data),  'objects')
 
     return data
+
+
+def read_mdet(datafile, keys, response=False):
+    # TO-DO: allow to read in h5 file, and compute response on the fly? 
+    import fitsio as fio
+    all_keys = keys
+    all_data = { key : [] for key in all_keys }
+
+    d_ = fio.read(datafile)
+    for key in keys:
+        all_data[key] = d_[key]
+    if response:
+        all_data['g1'] /= d_['R11']
+        all_data['g2'] /= d_['R22']
+
+    return all_data
 
 
 def read_flask(catpath, seed, zbin, ck, keys=None, flip=[False, False]):
