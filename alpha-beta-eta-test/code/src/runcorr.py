@@ -145,7 +145,7 @@ def measure_rho_y6(data, patch_centers=None, min_sep=0.5, max_sep=250., subtract
 
 
 def measure_tau_y6(star_data, gal_data, patch_centers=None, min_sep=0.5, max_sep=250,
-                   do_tau0=True, do_tau2=True, do_tau5=True, low_mem=False, parallel=False, var_method='shot', save=False, output_dir=None, version=None):
+                   do_tau0=True, do_tau2=True, do_tau5=True, low_mem=False, parallel=False, var_method='shot', save=False, output_dir=None, version=None, simulations=False):
     """Compute the tau statistics (2nd-order galaxy-PSF correlations),
     with option to use patches for  multiprocessing and/or low-memory usage.
     """
@@ -189,15 +189,26 @@ def measure_tau_y6(star_data, gal_data, patch_centers=None, min_sep=0.5, max_sep
         patch_centers = patch_centers
     )
 
-    galconfig = dict(
-        ra_col='ra',
-        dec_col='dec',
-        ra_units='deg',
-        dec_units='deg',
-        g1_col='g1',
-        g2_col='g2',
-        patch_centers = patch_centers
-    )
+    if simulations:
+        galconfig = dict(
+            ra_col='ra',
+            dec_col='dec',
+            ra_units='deg',
+            dec_units='deg',
+            g1_col='e_1',
+            g2_col='e_2',
+            patch_centers = patch_centers
+        )
+    else:
+        galconfig = dict(
+            ra_col='ra',
+            dec_col='dec',
+            ra_units='deg',
+            dec_units='deg',
+            g1_col='g1',
+            g2_col='g2',
+            patch_centers = patch_centers
+        )
 
     ggconfig = dict(
         sep_units = 'arcmin',
