@@ -27,7 +27,7 @@ def parse_args():
                         help='Use e_obs instead of e_piff to calculate modified rho stats')
     parser.add_argument('--bin_config', default=None,
                         help='bin_config file for running rhos')
-    parser.add_argument('--save_rho_output', default=True,
+    parser.add_argument('--save_rho_output', default=False,
                         action='store_const', const=True,
                         help='whehther or not to save rho-stats output')
     parser.add_argument('--outpath', default='/home/dfa/sobreira/alsina/Y3_shearcat_tests/alpha-beta-eta-test/measured_correlations/',
@@ -50,10 +50,10 @@ def parse_args():
     return args
     
 def main():
-    import sys; sys.path.append(".");
+    import sys; sys.path.append('../src')
     import numpy as np
-    from src.read_cats import read_data, toList, read_data_y6
-    from src.runcorr import measure_rho_y6
+    from read_cats import read_data, toList, read_data_y6
+    from runcorr import measure_rho_y6
     from astropy.io import fits
     import treecorr
     
@@ -77,6 +77,7 @@ def main():
     # print("Objects with magnitude <20",  len(data))
 
     rho0, rho1, rho2, rho3, rho4, rho5 = measure_rho_y6(data_stars, patch_centers=args.patch_centers, subtract_mean=True, var_method='bootstrap', parallel=args.parallel, low_mem=args.low_mem, save=args.save_rho_output, output_dir=outpath)
+
     rho0parr = rho0.xip; rho1parr = rho1.xip; rho2parr = rho2.xip
     rho3parr = rho3.xip; rho4parr = rho4.xip; rho5parr = rho5.xip
     rho0marr = rho0.xim; rho1marr = rho1.xim; rho2marr = rho2.xim
