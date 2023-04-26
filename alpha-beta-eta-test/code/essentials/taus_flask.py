@@ -66,11 +66,10 @@ def main():
     
   
     #Reading Piff catalog
-    keys = ['RA', 'DEC', 'G1_DATA_MEANSUB', 'G2_DATA_MEANSUB', 'DELTA_G1_MEANSUB', 'DELTA_G2_MEANSUB', 
-            'G1_X_DELTAT_MEANSUB', 'G2_X_DELTAT_MEANSUB']
- 
-    data_stars = read_data_y6(args.piff_cat, keys)
-    print("Objects",  len(data_stars[keys[0]]))
+    # keys = ['RA', 'DEC', 'G1_DATA_MEANSUB', 'G2_DATA_MEANSUB', 'DELTA_G1_MEANSUB', 'DELTA_G2_MEANSUB', 
+    #         'G1_X_DELTAT_MEANSUB', 'G2_X_DELTAT_MEANSUB']
+    # data_stars = read_data_y6(args.piff_cat, keys)
+    # print("Objects",  len(data_stars[keys[0]]))
 
     flip = [args.g1flip, args.g2flip]
     ck=args.cookie
@@ -91,7 +90,7 @@ def main():
  
             data_galaxies = read_pkdgrav(inname, seed, zbin)
             print("Total objects in catalog:", len(data_galaxies))
-            tau0, tau2, tau5= measure_tau_y6( data_stars , data_galaxies, patch_centers=args.patch_centers,  
+            tau0, tau2, tau5= measure_tau_y6( args.piff_cat , data_galaxies, patch_centers=args.patch_centers,  
                                              var_method='bootstrap', simulations=True)
             tau0marr = tau0.xim; tau2marr = tau2.xim;  tau5marr = tau5.xim;
             tau0parr = tau0.xip; tau2parr = tau2.xip;  tau5parr = tau5.xip;
