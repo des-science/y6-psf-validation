@@ -570,7 +570,7 @@ def read_metacal(filename,  keys,  zbin=None,  nz_source_file=None,  weights=Non
     return data
 
 
-def read_mdet(datafile, keys, response=False):
+def read_mdet(datafile, keys, response=False, subtract_mean_shear=False):
     # TO-DO: allow to read in h5 file, and compute response on the fly? 
     import fitsio as fio
     all_keys = keys
@@ -580,8 +580,11 @@ def read_mdet(datafile, keys, response=False):
     for key in keys:
         all_data[key] = d_[key]
     if response:
-        all_data['g1'] /= d_['R11']
-        all_data['g2'] /= d_['R22']
+        all_data['g1'] /= d_['R_all']
+        all_data['g2'] /= d_['R_all']
+    if subtract_mean_shear:
+        all_data['g1'] -= np.mean(d_['g1']/d_['R_all'])
+        all_data['g2'] -= np.mean(d_['g2']/d_['R_all'])
 
     return all_data
 
