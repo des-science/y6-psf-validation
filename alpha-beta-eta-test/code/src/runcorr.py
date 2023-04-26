@@ -136,16 +136,16 @@ def measure_rho_y6(data, patch_centers=None, min_sep=0.5, max_sep=250., subtract
                 '%s_%s_stats_%s.fits'%(cat1.name, cat2.name, version))
                 print('Writing stats to: ', stats_fn)
                 if patch_centers is not None:
-                    gg.write(stats_fn, write_patch_results=True)
+                    rho.write(stats_fn, write_patch_results=True)
                 else:
-                    gg.write(stats_fn)
+                    rho.write(stats_fn)
             results.append(rho)
 
     return results
 
 
-def measure_tau_y6(star_data, gal_data, patch_centers=None, min_sep=0.5, max_sep=250,
-                   do_tau0=True, do_tau2=True, do_tau5=True, low_mem=False, parallel=False, var_method='shot', save=False, output_dir=None, version=None):
+def measure_tau_y6(star_data_file, gal_data, patch_centers=None, min_sep=0.5, max_sep=250,
+                   do_tau0=True, do_tau2=True, do_tau5=True, low_mem=False, parallel=False, var_method='shot', save=False, output_dir=None, version=None, simulations=False):
     """Compute the tau statistics (2nd-order galaxy-PSF correlations),
     with option to use patches for  multiprocessing and/or low-memory usage.
     """
@@ -189,16 +189,6 @@ def measure_tau_y6(star_data, gal_data, patch_centers=None, min_sep=0.5, max_sep
         patch_centers = patch_centers
     )
 
-    galconfig = dict(
-        ra_col='ra',
-        dec_col='dec',
-        ra_units='deg',
-        dec_units='deg',
-        g1_col='g1',
-        g2_col='g2',
-        patch_centers = patch_centers
-    )
-
     ggconfig = dict(
         sep_units = 'arcmin',
         bin_slop = 0.1,
@@ -209,10 +199,17 @@ def measure_tau_y6(star_data, gal_data, patch_centers=None, min_sep=0.5, max_sep
     )
 
     print('Loading catalogs as treecorr Catalogs.')
-    ecat = treecorr.Catalog(star_data, econfig)
-    qcat = treecorr.Catalog(star_data, qconfig)
-    wcat = treecorr.Catalog(star_data, wconfig)
-    gcat = treecorr.Catalog(gal_data, galconfig)
+    ecat = treecorr.Catalog(star_data_file, econfig)
+    qcat = treecorr.Catalog(star_data_file, qconfig)
+    wcat = treecorr.Catalog(star_data_file, wconfig)
+    if simulations:
+        gcat = treecorr.Catalog(ra=gal_data['ra'], dec=gal_data['dec'], ra_units='deg', 
+                                dec_units='deg', g1=gal_data['e_1'], g2=gal_data['e_2'], 
+                                patch_centers = patch_centers)
+    else:
+        gcat = treecorr.Catalog(ra=gal_data['ra'], dec=gal_data['dec'], ra_units='deg', 
+                                dec_units='deg', g1=gal_data['g1'], g2=gal_data['g2'], 
+                                w=gal_data['w'], patch_centers = patch_centers)
 
     ecat.name = 'ecat'
     qcat.name = 'qcat'

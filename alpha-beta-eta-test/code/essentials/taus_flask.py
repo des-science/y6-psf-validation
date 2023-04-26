@@ -1,4 +1,4 @@
-today = '20230406'
+today = '20230425'
 import numpy as np
 import os,sys
 sys.path.append('../src')
@@ -7,15 +7,14 @@ def parse_args():
     import argparse
     parser = argparse.ArgumentParser(description='Produce Tau correlations, i.e correlation among galaxies and reserved stars for all Flask realisations')
     
-    parser.add_argument('--flask_cat',
+    parser.add_argument('--sims_cat',
                         default='/home/dfa/sobreira/alsina/catalogs/FLASK/desy3_6x2pt_lognormal-maskedcats_v3/', 
                         help='Full Path to the Metacalibration catalog')
     parser.add_argument('--piff_cat',
                         default='/home/dfa/sobreira/alsina/catalogs/y3a1-v29',
                         help='Full Path to the Only stars Piff catalog')
     parser.add_argument('--exps_file',
-                        default='/home/dfa/sobreira/alsina/Y3_shearcat_tests/alpha-beta-eta-test/code/ally3.grizY',
-                        #default='/home/dfa/sobreira/alsina/DESWL/psf/testexp',
+                        default=None,
                         help='list of exposures (in lieu of separate exps)')
     parser.add_argument('--bands', default='riz', type=str,
                          help='Limit to the given bands')
@@ -40,7 +39,10 @@ def parse_args():
                         action='store_const', const=True,
                         help='If true invert the sig of g2')
     parser.add_argument('--outpath', default='/home/dfa/sobreira/alsina/catalogs/FLASK/taus_flask_0.1-250_g1flip/',
-                        help='location of the output of the files')    
+                        help='location of the output of the files')   
+    parser.add_argument('--patch_centers',
+                        default='/global/cfs/cdirs/des/y6-shear-catalogs/patches-centers-altrem-npatch200-seed8888.fits',
+                        help='Full Path to the patch center file') 
     args = parser.parse_args()
 
     return args
@@ -48,7 +50,7 @@ def parse_args():
 def main():
     from astropy.io import fits
     import numpy as np
-    from runcorr import measure_tau
+    from runcorr import measure_tau_y6
     from read_cats import read_data_y6, toList, read_flask, read_pkdgrav
     import h5py as h
     
@@ -64,18 +66,11 @@ def main():
     
   
     #Reading Piff catalog
-    keys = ['RA', 'DEC','G1_DATA', 'G2_DATA', 'T_DATA',
-            'G1_MODEL', 'G2_MODEL', 'T_MODEL']
- 
-    data_stars = read_data_y6(args.piff_cat, keys, args.bands,)
-    print("Objects",  len(data_stars[keys[0]]))
-#    data_stars = data_stars[data_stars['mag']<20]
-#    print("Objects with magnitude <20",  len(data_stars))
+    # keys = ['RA', 'DEC', 'G1_DATA_MEANSUB', 'G2_DATA_MEANSUB', 'DELTA_G1_MEANSUB', 'DELTA_G2_MEANSUB', 
+    #         'G1_X_DELTAT_MEANSUB', 'G2_X_DELTAT_MEANSUB']
+    # data_stars = read_data_y6(args.piff_cat, keys)
+    # print("Objects",  len(data_stars[keys[0]]))
 
-    bin_config = dict( sep_units = 'arcmin', min_sep = 0.1, max_sep = 250, nbins = 20,)
-    #bin_config = dict( sep_units = 'arcmin', min_sep = 0.1, max_sep = 1.0, nbins = 10,)
-    #bin_config = dict( sep_units = 'arcmin', min_sep = 1.0, max_sep = 250, nbins = 20,)
-    #bin_config = dict(sep_units = 'arcmin' , bin_slop = 0.1, min_sep = 0.1, max_sep = 300, bin_size = 0.2)
     flip = [args.g1flip, args.g2flip]
     ck=args.cookie
     # TODO: change seed and zbin ranges
@@ -83,7 +78,7 @@ def main():
         for zbin in range(args.zbin, 2):
             #SKIP ALREADY PROCESS OR missing flask cats
             outname = os.path.join(outpath, 'taus_seed__fid_%i.fits'%(seed))
-            inname = os.path.join(args.flask_cat, 'seed__fid_%i.pkl'%(seed))
+            inname = os.path.join(args.sims_cat, 'seed__fid_%i.pkl'%(seed))
             if os.path.isfile(outname):
                 print(outname, "Already exist. Skipping")
                 continue
@@ -93,11 +88,10 @@ def main():
             #creating tempfile to avoid repeation when running different cpus 
             new_file = open(outname, "w")
  
-            # data_galaxies =  read_flask(args.flask_cat, seed, zbin, ck, flip=flip)
             data_galaxies = read_pkdgrav(inname, seed, zbin)
             print("Total objects in catalog:", len(data_galaxies))
-            tau0, tau2, tau5= measure_tau( data_stars , data_galaxies,
-                                           bin_config, mod=args.mod)
+            tau0, tau2, tau5= measure_tau_y6( args.piff_cat , data_galaxies, patch_centers=args.patch_centers,  
+                                             var_method='bootstrap', simulations=True)
             tau0marr = tau0.xim; tau2marr = tau2.xim;  tau5marr = tau5.xim;
             tau0parr = tau0.xip; tau2parr = tau2.xip;  tau5parr = tau5.xip;
             taus = [tau0parr, tau0marr, tau2parr, tau2marr, tau5parr, tau5marr]

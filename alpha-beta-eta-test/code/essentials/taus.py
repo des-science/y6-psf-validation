@@ -1,5 +1,5 @@
 import os
-today = '02-06-19_'
+today = '04-25-23_'
 import numpy as np
 import treecorr
 
@@ -36,8 +36,9 @@ def parse_args():
     parser.add_argument('--weights', default=False,
                         action='store_const', const=True,
                         help='Use weights in the reading of Metacal')
-    parser.add_argument('--bin_config', default=None,
-                        help='bin_config file for running taus')
+    parser.add_argument('--save_tau_output', default=False,
+                        action='store_const', const=True,
+                        help='whehther or not to save tau-stats output')
     parser.add_argument('--outpath', default='/home/dfa/sobreira/alsina/Y3_shearcat_tests/alpha-beta-eta-test/measured_correlations/',
                         help='location of the output of the files')
     parser.add_argument('--filename', default='TAUS_zbin_n.fits', type=str,
@@ -45,16 +46,22 @@ def parse_args():
     parser.add_argument('--zbin', default=None,type=int, 
                         help='Run particular tomobin')
     parser.add_argument('--nz_source',
-                        #default='/home/dfa/sobreira/alsina/catalogs/y3_master/nz_source_zbin.h5',
-                        default='/home/dfa/sobreira/alsina/catalogs/Y3_mastercat_7_24/nz_source_zbin.h5',
+                        default=None,
+                        # default='/home/dfa/sobreira/alsina/catalogs/Y3_mastercat_7_24/nz_source_zbin.h5',
                         help='Indexes catalog to select galaxies in a particular redshift bin in Metacal')
+    parser.add_argument('--patch_centers',
+                        default='/global/cfs/cdirs/des/y6-shear-catalogs/patches-centers-altrem-npatch200-seed8888.fits',
+                        help='Full Path to the patch center file') 
+    parser.add_argument('--subtract_mean_shear', default=False,
+                        action='store_const', const=True,
+                        help='whehther or not to subtract mean shear')
     args = parser.parse_args()
     return args
 
 def main():
-    import sys; sys.path.append(".")
-    from src.read_cats import read_data_stars, toList, read_metacal
-    from src.runcorr import measure_tau
+    import sys; sys.path.append('../src')
+    from read_cats import read_data_y6, read_data_stars, toList, read_metacal, read_mdet
+    from runcorr import measure_tau_y6
     from astropy.io import fits
     import treecorr
  
@@ -70,34 +77,20 @@ def main():
         if not os.path.exists(outpath): raise
   
     #Reading Mike stars catalog
-    keys = ['ra', 'dec','obs_e1', 'obs_e2', 'obs_T',
-            'piff_e1', 'piff_e2', 'piff_T', 'mag']
-    galkeys = ['ra','dec','e_1','e_2','R11','R22']
+    # keys = ['RA', 'DEC', 'G1_DATA_MEANSUB', 'G2_DATA_MEANSUB', 'DELTA_G1_MEANSUB', 'DELTA_G2_MEANSUB', 
+    #         'G1_X_DELTAT_MEANSUB', 'G2_X_DELTAT_MEANSUB']
+    # data_stars = read_data_y6(args.piff_cat, keys)
 
-    data_stars = read_data_stars(toList(args.exps_file),args.piff_cat, keys,limit_bands=args.bands,use_reserved=args.use_reserved)
-    
-   
-    if args.bin_config is not None:
-        print("Using external bin config")
-        bin_config = treecorr.read_config(args.bin_config)
-        print(bin_config)
-    else:
-        #bin_config = dict( sep_units = 'arcmin', min_sep = 0.1, max_sep = 250, nbins = 20, bin_slop=0.03 )
-        bin_config = dict( sep_units = 'arcmin', min_sep = 0.1, max_sep = 250, nbins = 20, )
-        #bin_config = dict( sep_units = 'arcmin', min_sep = 1.0, max_sep = 250, nbins = 20,)
-        #bin_config = dict(sep_units = 'arcmin' , bin_slop = 0.1, min_sep = 0.1, max_sep = 300, bin_size = 0.2)
-    
-    
-
+    galkeys = ['ra','dec','g1','g2','w']
     if args.zbin is not None:
         print('STARTING TOMOPRAPHIC TAUS!, measuring tau for zbin=', args.zbin)
-        data_galaxies = read_metacal(args.metacal_cat, galkeys, zbin=args.zbin,nz_source_file=args.nz_source, weights=args.weights)
+        data_galaxies = read_metacal(args.metacal_cat, galkeys, zbin=args.zbin, nz_source_file=args.nz_source, weights=args.weights)
     else:
         print("STARTING NON TOMOGRAPHIC TAUS")
-        data_galaxies = read_metacal(args.metacal_cat,  galkeys, weights=args.weights )
+        # TO-DO: allow tomographic analysis
+        data_galaxies = read_mdet(args.metacal_cat, galkeys, response=True, subtract_mean_shear=args.subtract_mean_shear)
 
-    tau0, tau2, tau5= measure_tau( data_stars , data_galaxies, bin_config,
-                                   mod=args.mod)
+    tau0, tau2, tau5= measure_tau_y6( args.piff_cat, data_galaxies, patch_centers=args.patch_centers, var_method='bootstrap', save=args.save_tau_output)
     tau0marr = tau0.xim; tau2marr = tau2.xim;  tau5marr = tau5.xim;
     tau0parr = tau0.xip; tau2parr = tau2.xip;  tau5parr = tau5.xip;
     taus = [tau0parr, tau0marr, tau2parr, tau2marr, tau5parr, tau5marr]

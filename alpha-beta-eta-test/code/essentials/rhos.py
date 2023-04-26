@@ -1,5 +1,5 @@
 import os
-today = '06-06-19_'
+today = '04-25-23_'
 
 def parse_args():
     import argparse
@@ -27,11 +27,22 @@ def parse_args():
                         help='Use e_obs instead of e_piff to calculate modified rho stats')
     parser.add_argument('--bin_config', default=None,
                         help='bin_config file for running rhos')
+    parser.add_argument('--save_rho_output', default=False,
+                        action='store_const', const=True,
+                        help='whehther or not to save rho-stats output')
     parser.add_argument('--outpath', default='/home/dfa/sobreira/alsina/Y3_shearcat_tests/alpha-beta-eta-test/measured_correlations/',
                         help='location of the output of the files')
     parser.add_argument('--filename', default='RHOS.fits',
                         help='name of the filename')
-    
+    parser.add_argument('--patch_centers',
+                        default='/global/cfs/cdirs/des/y6-shear-catalogs/patches-centers-altrem-npatch200-seed8888.fits',
+                        help='Full Path to the patch center file') 
+    parser.add_argument('--parallel', default=False,
+                        action='store_const', const=True,
+                        help='whehther or not to run treecorr in parallel')
+    parser.add_argument('--low_mem', default=False,
+                        action='store_const', const=True,
+                        help='whehther or not to run treecorr in low memory mode')
     
     
     args = parser.parse_args()
@@ -39,10 +50,10 @@ def parse_args():
     return args
     
 def main():
-    import sys; sys.path.append(".");
+    import sys; sys.path.append('../src')
     import numpy as np
-    from src.read_cats import read_data,  toList
-    from src.runcorr import measure_rho
+    from read_cats import read_data, toList, read_data_y6
+    from runcorr import measure_rho_y6
     from astropy.io import fits
     import treecorr
     
@@ -58,30 +69,15 @@ def main():
         
 
     #STATISTIC USING ONLY RESERVED STARS
-    keys = ['ra', 'dec','obs_e1', 'obs_e2', 'obs_T',
-            'piff_e1', 'piff_e2', 'piff_T',  'mag']
- 
-    exps = toList(args.exps_file)
-    data, bands, tilings = read_data(exps, args.piff_cat , keys,
-                                     limit_bands=args.bands,
-                                     use_reserved=args.use_reserved)
-    print("Objects",  len(data))
-    data = data[data['mag']<20]
-    print("Objects with magnitude <20",  len(data))
+    keys = ['RA', 'DEC','G1_DATA', 'G2_DATA', 'T_DATA',
+            'G1_MODEL', 'G2_MODEL', 'T_MODEL']
+    data_stars = read_data_y6(args.piff_cat, keys)
+    print("Objects",  len(data_stars))
+    # data = data[data['mag']<20]
+    # print("Objects with magnitude <20",  len(data))
 
-   
-    
-    
-    if args.bin_config is not None:
-        print("Using external bin config")
-        bin_config = treecorr.read_config(args.bin_config)
-        print(bin_config)
-    else:
-        print("No BinConfig defined")
+    rho0, rho1, rho2, rho3, rho4, rho5 = measure_rho_y6(data_stars, patch_centers=args.patch_centers, subtract_mean=True, var_method='bootstrap', parallel=args.parallel, low_mem=args.low_mem, save=args.save_rho_output, output_dir=outpath)
 
-    rho0, rho1, rho2, rho3, rho4, rho5 = measure_rho(data,bin_config,
-                                                     mod=args.mod,
-                                                     obs=args.obs)
     rho0parr = rho0.xip; rho1parr = rho1.xip; rho2parr = rho2.xip
     rho3parr = rho3.xip; rho4parr = rho4.xip; rho5parr = rho5.xip
     rho0marr = rho0.xim; rho1marr = rho1.xim; rho2marr = rho2.xim

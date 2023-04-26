@@ -381,24 +381,15 @@ def read_data(exps, work, keys, limit_bands=None, prefix='piff', use_reserved=Fa
     return data, bands, tiling
 
 
-def read_data_y6(datafile, keys, bands):
+def read_data_y6(datafile, keys):
 
-    from astropy.io import fits
+    import fitsio as fio
     all_keys = keys
     all_data = { key : [] for key in all_keys }
 
-    cat = fits.open(datafile)
-    d_ = cat[1].data
-    msk = None
-    for b in range(len(bands)):
-        if msk is None:
-            msk = ((d_.field("BAND") == bands[b]))
-        else:
-            msk = (msk | (d_.field("BAND") == bands[b]))
-    
-    
+    d_ = fio.read(datafile)
     for key in keys:
-        all_data[key] = d_[key][msk]
+        all_data[key] = d_[key]
 
     return all_data
 
@@ -577,6 +568,25 @@ def read_metacal(filename,  keys,  zbin=None,  nz_source_file=None,  weights=Non
     print('Metal read sucesfully',  len(data),  'objects')
 
     return data
+
+
+def read_mdet(datafile, keys, response=False, subtract_mean_shear=False):
+    # TO-DO: allow to read in h5 file, and compute response on the fly? 
+    import fitsio as fio
+    all_keys = keys
+    all_data = { key : [] for key in all_keys }
+
+    d_ = fio.read(datafile)
+    for key in keys:
+        all_data[key] = d_[key]
+    if response:
+        all_data['g1'] /= d_['R_all']
+        all_data['g2'] /= d_['R_all']
+    if subtract_mean_shear:
+        all_data['g1'] -= np.mean(d_['g1']/d_['R_all'])
+        all_data['g2'] -= np.mean(d_['g2']/d_['R_all'])
+
+    return all_data
 
 
 def read_flask(catpath, seed, zbin, ck, keys=None, flip=[False, False]):
