@@ -36,6 +36,9 @@ def parse_args():
     parser.add_argument('--weights', default=False,
                         action='store_const', const=True,
                         help='Use weights in the reading of Metacal')
+    parser.add_argument('--save_tau_output', default=False,
+                        action='store_const', const=True,
+                        help='whehther or not to save tau-stats output')
     parser.add_argument('--outpath', default='/home/dfa/sobreira/alsina/Y3_shearcat_tests/alpha-beta-eta-test/measured_correlations/',
                         help='location of the output of the files')
     parser.add_argument('--filename', default='TAUS_zbin_n.fits', type=str,
@@ -49,13 +52,16 @@ def parse_args():
     parser.add_argument('--patch_centers',
                         default='/global/cfs/cdirs/des/y6-shear-catalogs/patches-centers-altrem-npatch200-seed8888.fits',
                         help='Full Path to the patch center file') 
+    parser.add_argument('--subtract_mean_shear', default=False,
+                        action='store_const', const=True,
+                        help='whehther or not to subtract mean shear')
     args = parser.parse_args()
     return args
 
 def main():
-    import sys; sys.path.append(".")
-    from src.read_cats import read_data_y6, read_data_stars, toList, read_metacal, read_mdet
-    from src.runcorr import measure_tau_y6
+    import sys; sys.path.append('../src')
+    from read_cats import read_data_y6, read_data_stars, toList, read_metacal, read_mdet
+    from runcorr import measure_tau_y6
     from astropy.io import fits
     import treecorr
  
@@ -71,9 +77,9 @@ def main():
         if not os.path.exists(outpath): raise
   
     #Reading Mike stars catalog
-    keys = ['RA', 'DEC', 'G1_DATA_MEANSUB', 'G2_DATA_MEANSUB', 'DELTA_G1_MEANSUB', 'DELTA_G2_MEANSUB', 
-            'G1_X_DELTAT_MEANSUB', 'G2_X_DELTAT_MEANSUB']
-    data_stars = read_data_y6(args.piff_cat, keys)
+    # keys = ['RA', 'DEC', 'G1_DATA_MEANSUB', 'G2_DATA_MEANSUB', 'DELTA_G1_MEANSUB', 'DELTA_G2_MEANSUB', 
+    #         'G1_X_DELTAT_MEANSUB', 'G2_X_DELTAT_MEANSUB']
+    # data_stars = read_data_y6(args.piff_cat, keys)
 
     galkeys = ['ra','dec','g1','g2','w']
     if args.zbin is not None:
@@ -82,9 +88,9 @@ def main():
     else:
         print("STARTING NON TOMOGRAPHIC TAUS")
         # TO-DO: allow tomographic analysis
-        data_galaxies = read_mdet(args.metacal_cat, galkeys, response=True)
+        data_galaxies = read_mdet(args.metacal_cat, galkeys, response=True, subtract_mean_shear=args.subtract_mean_shear)
 
-    tau0, tau2, tau5= measure_tau_y6( data_stars , data_galaxies, patch_centers=args.patch_centers, var_method='bootstrap')
+    tau0, tau2, tau5= measure_tau_y6( args.piff_cat, data_galaxies, patch_centers=args.patch_centers, var_method='bootstrap', save=args.save_tau_output)
     tau0marr = tau0.xim; tau2marr = tau2.xim;  tau5marr = tau5.xim;
     tau0parr = tau0.xip; tau2parr = tau2.xip;  tau5parr = tau5.xip;
     taus = [tau0parr, tau0marr, tau2parr, tau2marr, tau5parr, tau5marr]
