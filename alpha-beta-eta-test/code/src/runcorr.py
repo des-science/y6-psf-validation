@@ -53,44 +53,36 @@ def measure_rho_y6(data, patch_centers=None, min_sep=0.5, max_sep=250., subtract
 #     )
     ra = data['RA']
     dec = data['DEC']
-    e1 = data['G1_DATA']
-    e2 = data['G2_DATA']
-    T = data['T_DATA']
-    p_e1 = data['G1_MODEL']
-    p_e2 = data['G2_MODEL']
-    p_T = data['T_MODEL']
+    q1 = data['DELTA_G1_MEANSUB']
+    q2 = data['DELTA_G2_MEANSUB']
+    # T = data['T_DATA']
+    p_e1 = data['G1_MODEL_MEANSUB']
+    p_e2 = data['G2_MODEL_MEANSUB']
+    # p_T = data['T_MODEL']
 
-    q1 = e1-p_e1
-    q2 = e2-p_e2
-    dt = (T-p_T)/T
-    w1 = e1 * dt
-    w2 = e2 * dt
+    # q1 = e1-p_e1
+    # q2 = e2-p_e2
+    # dt = (T-p_T)/T
+    w1 = data['G1_X_DELTAT_MEANSUB']  # e1 * dt
+    w2 = data['G2_X_DELTAT_MEANSUB']  # e2 * dt
 
-    print('mean e = ',np.mean(e1),np.mean(e2))
-    print('std e = ',np.std(e1),np.std(e2))
-    print('mean T = ',np.mean(T))
-    print('std T = ',np.std(T))
-    print('mean de = ',np.mean(q1),np.mean(q2))
-    print('std de = ',np.std(q1),np.std(q2))
-    print('mean dT = ',np.mean(T-p_T))
-    print('std dT = ',np.std(T-p_T))
-    print('mean dT/T = ',np.mean(dt))
-    print('std dT/T = ',np.std(dt))
-    if subtract_mean:
-        e1 -= np.mean(e1)
-        e2 -= np.mean(e2)
-        q1 -= np.mean(q1)
-        q2 -= np.mean(q2)
-        w1 -= np.mean(w1)
-        w2 -= np.mean(w2)
-        dt -= np.mean(dt)
+    # print('mean e = ',np.mean(e1),np.mean(e2))
+    # print('std e = ',np.std(e1),np.std(e2))
+    # print('mean T = ',np.mean(T))
+    # print('std T = ',np.std(T))
+    # print('mean de = ',np.mean(q1),np.mean(q2))
+    # print('std de = ',np.std(q1),np.std(q2))
+    # print('mean dT = ',np.mean(T-p_T))
+    # print('std dT = ',np.std(T-p_T))
+    # print('mean dT/T = ',np.mean(dt))
+    # print('std dT/T = ',np.std(dt))
 
     ecat = treecorr.Catalog(ra=ra, dec=dec, ra_units='deg', dec_units='deg',
-                            g1=e1, g2=e2, patch_centers=patch_centers)
+                            g1=p_e1, g2=p_e2, patch_centers=patch_centers)
     qcat = treecorr.Catalog(ra=ra, dec=dec, ra_units='deg', dec_units='deg',
                             g1=q1, g2=q2, patch_centers=patch_centers)
     wcat = treecorr.Catalog(ra=ra, dec=dec, ra_units='deg', dec_units='deg', 
-                            g1=w1, g2=w2, k=dt, patch_centers=patch_centers)
+                            g1=w1, g2=w2, patch_centers=patch_centers)
 
     ecat.name = 'ecat'
     qcat.name = 'qcat'
@@ -164,8 +156,8 @@ def measure_tau_y6(star_data_file, gal_data, patch_centers=None, min_sep=0.5, ma
         dec_col='DEC',
         ra_units='deg',
         dec_units='deg',
-        g1_col='G1_DATA_MEANSUB',
-        g2_col='G2_DATA_MEANSUB',
+        g1_col='G1_MODEL_MEANSUB',
+        g2_col='G2_MODEL_MEANSUB',
         patch_centers = patch_centers
     )
 

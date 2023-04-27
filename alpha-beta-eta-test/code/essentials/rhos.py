@@ -69,8 +69,9 @@ def main():
         
 
     #STATISTIC USING ONLY RESERVED STARS
-    keys = ['RA', 'DEC','G1_DATA', 'G2_DATA', 'T_DATA',
-            'G1_MODEL', 'G2_MODEL', 'T_MODEL']
+    keys = ['RA', 'DEC', 'G1_MODEL_MEANSUB', 'G2_MODEL_MEANSUB', 
+            'DELTA_G1_MEANSUB', 'DELTA_G2_MEANSUB', 'G1_X_DELTAT_MEANSUB', 
+            'G2_X_DELTAT_MEANSUB']
     data_stars = read_data_y6(args.piff_cat, keys)
     print("Objects",  len(data_stars))
     # data = data[data['mag']<20]
