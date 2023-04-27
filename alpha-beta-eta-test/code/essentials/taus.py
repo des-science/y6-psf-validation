@@ -96,7 +96,7 @@ def main():
         else:
             data_galaxies = read_mdet(args.metacal_cat, galkeys, response=True, subtract_mean_shear=args.subtract_mean_shear)
 
-    tau0, tau2, tau5= measure_tau_y6( args.piff_cat, data_galaxies, patch_centers=args.patch_centers, var_method='bootstrap', save=args.save_tau_output)
+    tau0, tau2, tau5= measure_tau_y6( args.piff_cat, data_galaxies, patch_centers=args.patch_centers, var_method='bootstrap', save=args.save_tau_output, output_dir=outpath, version='full')
     tau0marr = tau0.xim; tau2marr = tau2.xim;  tau5marr = tau5.xim;
     tau0parr = tau0.xip; tau2parr = tau2.xip;  tau5parr = tau5.xip;
     taus = [tau0parr, tau0marr, tau2parr, tau2marr, tau5parr, tau5marr]

@@ -206,11 +206,11 @@ def measure_tau_y6(star_data_file, gal_data, patch_centers=None, min_sep=0.5, ma
     if simulations:
         gcat = treecorr.Catalog(ra=gal_data['ra'], dec=gal_data['dec'], ra_units='deg', 
                                 dec_units='deg', g1=gal_data['e_1'], g2=gal_data['e_2'], 
-                                patch_centers = patch_centers)
+                                patch_centers=patch_centers)
     else:
         gcat = treecorr.Catalog(ra=gal_data['ra'], dec=gal_data['dec'], ra_units='deg', 
                                 dec_units='deg', g1=gal_data['g1'], g2=gal_data['g2'], 
-                                w=gal_data['w'], patch_centers = patch_centers)
+                                w=gal_data['w'], patch_centers=patch_centers)
 
     ecat.name = 'ecat'
     qcat.name = 'qcat'

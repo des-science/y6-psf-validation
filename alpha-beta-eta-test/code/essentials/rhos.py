@@ -76,7 +76,7 @@ def main():
     # data = data[data['mag']<20]
     # print("Objects with magnitude <20",  len(data))
 
-    rho0, rho1, rho2, rho3, rho4, rho5 = measure_rho_y6(data_stars, patch_centers=args.patch_centers, subtract_mean=True, var_method='bootstrap', parallel=args.parallel, low_mem=args.low_mem, save=args.save_rho_output, output_dir=outpath)
+    rho0, rho1, rho2, rho3, rho4, rho5 = measure_rho_y6(data_stars, patch_centers=args.patch_centers, subtract_mean=True, var_method='bootstrap', parallel=args.parallel, low_mem=args.low_mem, save=args.save_rho_output, output_dir=outpath, version='full')
 
     rho0parr = rho0.xip; rho1parr = rho1.xip; rho2parr = rho2.xip
     rho3parr = rho3.xip; rho4parr = rho4.xip; rho5parr = rho5.xip
