@@ -571,7 +571,6 @@ def read_metacal(filename,  keys,  zbin=None,  nz_source_file=None,  weights=Non
 
 
 def read_mdet(datafile, keys, response=False, subtract_mean_shear=False):
-    # TO-DO: allow to read in h5 file, and compute response on the fly? 
     import fitsio as fio
     all_keys = keys
     all_data = { key : [] for key in all_keys }
@@ -588,6 +587,59 @@ def read_mdet(datafile, keys, response=False, subtract_mean_shear=False):
 
     return all_data
 
+
+def read_mdet_h5(datafile, keys, response=False, subtract_mean_shear=False):
+
+    def _get_shear_weights(dat):
+        return 1/(0.17**2 + 0.5*(np.array(dat['gauss_g_cov_1_1']) + np.array(dat['gauss_g_cov_2_2'])))
+    def _wmean(q,w):
+        return np.sum(q*w)/np.sum(w)
+    
+    import h5py as h5
+    f = h5.File(datafile, 'r')
+    d = f.get('/mdet/noshear')
+    nrows = len(np.array( d['ra'] ))
+    formats = []
+    for key in keys:
+        formats.append('f4')
+    data = np.recarray(shape=(nrows,), formats=formats, names=keys)
+    for key in keys:  
+        if key == 'w':
+            data['w'] = _get_shear_weights(d)
+        elif key in ('g1', 'g2'):
+            data[key] = np.array(d['gauss_'+key[0]+'_'+key[1]])
+        else:
+            data[key] = np.array(d[key])
+    print('made recarray with hdf5 file')
+    
+    # response correction
+    if response:
+        d_2p = f.get('/mdet/2p')
+        d_1p = f.get('/mdet/1p')
+        d_2m = f.get('/mdet/2m')
+        d_1m = f.get('/mdet/1m')
+        # compute response with weights
+        g1p = _wmean(np.array(d_1p["gauss_g_1"]), _get_shear_weights(d_1p))                                     
+        g1m = _wmean(np.array(d_1m["gauss_g_1"]), _get_shear_weights(d_1m))
+        R11 = (g1p - g1m) / 0.02
+
+        g2p = _wmean(np.array(d_2p["gauss_g_2"]), _get_shear_weights(d_2p))
+        g2m = _wmean(np.array(d_2m["gauss_g_2"]), _get_shear_weights(d_2m))
+        R22 = (g2p - g2m) / 0.02
+
+        R = (R11 + R22)/2.
+        data['g1'] /= R
+        data['g2'] /= R
+
+    # mean shear subtraction
+    if subtract_mean_shear:
+        g1 = _wmean(data["g1"],data["w"])
+        g2 = _wmean(data["g2"],data["w"])
+        print('mean g1 g2 =(%1.8f,%1.8f)'%(g1, g2))          
+        data['g1'] -= g1
+        data['g2'] -= g2   
+
+    return data
 
 def read_flask(catpath, seed, zbin, ck, keys=None, flip=[False, False]):
     import numpy as np

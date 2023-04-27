@@ -55,12 +55,15 @@ def parse_args():
     parser.add_argument('--subtract_mean_shear', default=False,
                         action='store_const', const=True,
                         help='whehther or not to subtract mean shear')
+    parser.add_argument('--use_h5', default=False,
+                        action='store_const', const=True,
+                        help='whehther or not to use hdf5 file')
     args = parser.parse_args()
     return args
 
 def main():
     import sys; sys.path.append('../src')
-    from read_cats import read_data_y6, read_data_stars, toList, read_metacal, read_mdet
+    from read_cats import read_data_y6, read_data_stars, toList, read_metacal, read_mdet, read_mdet_h5
     from runcorr import measure_tau_y6
     from astropy.io import fits
     import treecorr
@@ -88,7 +91,10 @@ def main():
     else:
         print("STARTING NON TOMOGRAPHIC TAUS")
         # TO-DO: allow tomographic analysis
-        data_galaxies = read_mdet(args.metacal_cat, galkeys, response=True, subtract_mean_shear=args.subtract_mean_shear)
+        if args.use_h5:
+            data_galaxies = read_mdet_h5(args.metacal_cat, galkeys, response=True, subtract_mean_shear=args.subtract_mean_shear)
+        else:
+            data_galaxies = read_mdet(args.metacal_cat, galkeys, response=True, subtract_mean_shear=args.subtract_mean_shear)
 
     tau0, tau2, tau5= measure_tau_y6( args.piff_cat, data_galaxies, patch_centers=args.patch_centers, var_method='bootstrap', save=args.save_tau_output)
     tau0marr = tau0.xim; tau2marr = tau2.xim;  tau5marr = tau5.xim;

@@ -195,7 +195,8 @@ def measure_tau_y6(star_data_file, gal_data, patch_centers=None, min_sep=0.5, ma
         min_sep = min_sep,
         max_sep = max_sep,
         bin_size = 0.2,
-        var_method = var_method
+        var_method = var_method,
+        output_dots = False 
     )
 
     print('Loading catalogs as treecorr Catalogs.')
