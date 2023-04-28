@@ -94,7 +94,8 @@ def measure_rho_y6(data, patch_centers=None, min_sep=0.5, max_sep=250., subtract
         min_sep = min_sep,
         max_sep = max_sep,
         bin_size = 0.2,
-        var_method = var_method
+        var_method = var_method, 
+        output_dots = False
     )
 
     pairs = [ (qcat, qcat),
