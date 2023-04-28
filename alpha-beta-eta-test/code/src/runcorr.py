@@ -53,18 +53,18 @@ def measure_rho_y6(data, patch_centers=None, min_sep=0.5, max_sep=250., subtract
 #     )
     ra = data['RA']
     dec = data['DEC']
-    q1 = data['DELTA_G1_MEANSUB']
-    q2 = data['DELTA_G2_MEANSUB']
+    q1 = data['DELTA_G1']
+    q2 = data['DELTA_G2']
     # T = data['T_DATA']
-    p_e1 = data['G1_MODEL_MEANSUB']
-    p_e2 = data['G2_MODEL_MEANSUB']
+    p_e1 = data['G1_MODEL']
+    p_e2 = data['G2_MODEL']
     # p_T = data['T_MODEL']
 
     # q1 = e1-p_e1
     # q2 = e2-p_e2
     # dt = (T-p_T)/T
-    w1 = data['G1_X_DELTAT_MEANSUB']  # e1 * dt
-    w2 = data['G2_X_DELTAT_MEANSUB']  # e2 * dt
+    w1 = data['G1_X_DELTAT']  # e1 * dt
+    w2 = data['G2_X_DELTAT']  # e2 * dt
 
     # print('mean e = ',np.mean(e1),np.mean(e2))
     # print('std e = ',np.std(e1),np.std(e2))
@@ -157,8 +157,8 @@ def measure_tau_y6(star_data_file, gal_data, patch_centers=None, min_sep=0.5, ma
         dec_col='DEC',
         ra_units='deg',
         dec_units='deg',
-        g1_col='G1_MODEL_MEANSUB',
-        g2_col='G2_MODEL_MEANSUB',
+        g1_col='G1_MODEL',
+        g2_col='G2_MODEL',
         patch_centers = patch_centers
     )
 
@@ -167,8 +167,8 @@ def measure_tau_y6(star_data_file, gal_data, patch_centers=None, min_sep=0.5, ma
         dec_col='DEC',
         ra_units='deg',
         dec_units='deg',
-        g1_col='DELTA_G1_MEANSUB',
-        g2_col='DELTA_G2_MEANSUB',
+        g1_col='DELTA_G1',
+        g2_col='DELTA_G2',
         patch_centers = patch_centers
     )
 
@@ -177,8 +177,8 @@ def measure_tau_y6(star_data_file, gal_data, patch_centers=None, min_sep=0.5, ma
         dec_col='DEC',
         ra_units='deg',
         dec_units='deg',
-        g1_col='G1_X_DELTAT_MEANSUB',
-        g2_col='G2_X_DELTAT_MEANSUB',
+        g1_col='G1_X_DELTAT',
+        g2_col='G2_X_DELTAT',
         patch_centers = patch_centers
     )
 
