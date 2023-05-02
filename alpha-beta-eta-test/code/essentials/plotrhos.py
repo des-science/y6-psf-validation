@@ -21,7 +21,7 @@ def parse_args():
 
 
 def main():
-    import sys; sys.path.append(".")
+    import sys; sys.path.append("..")
     from src.plot_stats import plotallrhosfits
     from src.readfits import read_taus
     from src.plot_stats import pretty_rho
