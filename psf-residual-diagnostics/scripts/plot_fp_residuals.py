@@ -187,9 +187,9 @@ def calc_fractional_residuals(piffcat):
     dT_frac = (piffcat['T_DATA']-piffcat['T_MODEL'])/piffcat['T_MODEL']
     de1_frac = (piffcat['G1_DATA']-piffcat['G1_MODEL'])/piffcat['G1_MODEL']
     de2_frac = (piffcat['G2_DATA']-piffcat['G2_MODEL'])/piffcat['G2_MODEL']
-    
+
     return dT_frac, de1_frac, de2_frac
-    
+
 def plot_nstar():
     """plot stellar count over focal plane"""
 
@@ -240,7 +240,7 @@ def plot_dT_frac(piffcat):
     """ plot fractional size residuals (dT/T) over focal plane"""
 
     dT_frac = (piffcat['T_DATA']-piffcat['T_MODEL'])/piffcat['T_MODEL']
-    
+
     # set plotting config
     vmax = 0.01
     plot_kw['data'] = dT_frac
@@ -340,7 +340,7 @@ def main():
     if args.save:
         if args.band is None:
             args.band = 'riz' # for plot filename tagging
-            
+
         save_fig(
             fig,
             plot_type=args.plot_type,
