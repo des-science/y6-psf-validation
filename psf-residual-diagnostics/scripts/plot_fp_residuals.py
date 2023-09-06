@@ -1,3 +1,22 @@
+#!bin/bash/python
+"""plot_fp_residuals.py: This script enables plotting of various types of PSF quantities
+and their residuals as a function of focal plane position.
+
+Valid plot types:
+'nstar' = stellar count
+'T' = size
+'e1e2' = e1 and e2 (on separate axes)
+'dT_frac' = fractional size error dT/T
+'de1e2' = e1 and e2 residuals (on separate axes)
+
+Example usage:
+python plot_fp_residuals.py --plot_type de1e2 --band r --filestem example_plot
+--version v1 --save --show
+
+Major TODOs:
+1. add plot type to overlay a shear residual whisker plot over the de1e2 hexbin plots
+2. save the calculated hexbin data and allow for loading this pre-calculated data
+"""
 import sys
 import os
 import argparse
@@ -8,7 +27,7 @@ import fitsio
 from toFocal import toFocalArcmin
 from plot_utils import pretty_colorbar
 
-# set up defaults plot setting dictionaries
+# set up default plot setting dictionaries
 # setting as global variables for convienience
 # these will be modified by the specific plotting functions.
 # Note: modifications made in a function to a global dictionary persist 
@@ -20,7 +39,7 @@ cbax_kw = {'ylabel': None}
 plot_kw = {'subplot_dims': (1,1), 'figsize': (9,8), 'data':None, 'title':None,
            'hexbin_kw': hexbin_kw, 'cbar_kw': cbar_kw, 'cbax_kw': cbax_kw}
 
-def parse_args():                                                                                                             
+def parse_args():
     parser = argparse.ArgumentParser(
         description='Plot PSF diagnostics (T, e1, e2, residuals thereof) over the focal plane.'
     )
@@ -259,7 +278,7 @@ def plot_de1e2(piffcat):
     return fig, axs
 
 def plot_de1e2_and_whiskers(piffcat, shearcat=None):
-    """plot e1 and e2 residuals over focal plane and overlay
+    """TODO: plot e1 and e2 residuals over focal plane and overlay
     shear residual whiskerplot over the hexbin map."""
 
     fig, axs = plot_de1e2(piffcat)
