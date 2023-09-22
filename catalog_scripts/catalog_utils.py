@@ -150,6 +150,19 @@ def matchExpDataToCatalog(cat_fits, exp_fits, match_column, outfile):
     fitsio.write(outfile, join_df.to_records())
     print('Wrote file: ', outfile)
 
+def cut_by_expo_list(cat_arr, exp_arr):
+    cat_expos = cat['EXPNUM']
+    mask = np.isin(cat_expos, exp_arr, invert=True)
+
+    return mask
+
+def apply_healsparse_mask(cat, hsmask):
+    import healsparse
+    hmap = healsparse.HealSparseMap.read(hsmask)
+    in_footprint = hmap.get_values_pos(cat["RA"], cat["DEC"], valid_mask=True)
+    
+    return in_footprint
+
 def cut_exp_catalog(cat_fits, exp_npy_file, outfile, write_indices=True):
 
     from astropy import table
@@ -168,7 +181,6 @@ def cut_exp_catalog(cat_fits, exp_npy_file, outfile, write_indices=True):
     else:
         join_tab.write(outfile)
     print('Wrote file: ', outfile)
-
 
 def mk_rhotau_input_catalog(in_fits, outfile):
     """Takes the large collated PSF catalog, cuts down to only the necessary rows and columns
