@@ -46,7 +46,10 @@ def parse_args():
     parser.add_argument('--galcat',
                         default=('/global/cfs/cdirs/des/y6-shear-catalogs/Y6A2_METADETECT_V5b/'
                                  'metadetect_desdmv5a_cutsv5_patchesv5b.h5'),
-                        help="What's the galaxy catalog's name (.h5)"
+                        help="What's the galaxy catalog's name (.h5 or .fits)"
+    )
+    parser.add_argument('--sheartype',
+                        help="mdet or BFD?"
     )
     parser.add_argument('--outdir',
                         default='/pscratch/sd/s/schutt20/y6a2_piff_testing/star_gal_weighting/',
@@ -82,11 +85,15 @@ def _shift_outlier_gals(colorcat, bins, color):
 
     return colorcat
 
-def bin_gals_by_color(dat, bins, color, shift_outliers):
+def bin_gals_by_color(dat, bins, color, shift_outliers, sheartype):
     w = _get_shear_weights(dat)
 
-    colorcat = -2.5*np.log10(np.array(dat['pgauss_band_flux_%s'%color[0]])
+    if sheartype == 'mdet':
+        colorcat = -2.5*np.log10(np.array(dat['pgauss_band_flux_%s'%color[0]])
                              / np.array(dat['pgauss_band_flux_%s'%color[1]]))
+    elif sheartype == 'bfd':
+        colorcat = dat['mag_auto_%s'%color[0]] - dat['mag_auto_%s'%color[1]]
+
     # cut extreme outliers
     if color == 'gi':
         lims = [-0.5, 4.]
@@ -111,16 +118,19 @@ def bin_stars_by_color(bandstars, bins, color='gi'):
     pmf = star_col_hist / np.sum(star_col_hist)
     return pmf
 
-def calc_rel_band_weights(dat):
+def calc_rel_band_weights(dat, sheartype):
     """Calculate relative SNR of galaxy sample between bands.
-    Approximated using metadetect flux measurements."""
+    Approximated using metadetect/BFD flux measurements."""
     snr_totflux = []
     for band in 'riz':
         print(band)
-        snr_bandflux = (np.sum(np.array(dat['pgauss_band_flux_%s'%band]))
-            / np.sqrt(np.sum(np.array(dat['pgauss_band_flux_err_%s'%band])**2)))
-        print(snr_bandflux)
-        snr_totflux.append(snr_bandflux)
+        if sheartype == 'mdet':
+            snr_bandflux = (np.sum(np.array(dat['pgauss_band_flux_%s'%band]))
+                / np.sqrt(np.sum(np.array(dat['pgauss_band_flux_err_%s'%band])**2)))
+            print(snr_bandflux)
+            snr_totflux.append(snr_bandflux)
+        elif sheartype == 'bfd':
+            pass #TODO
     # calc relative snr ratios wrt z-band (reference band is arbitrary)
     rel_snr_ratios = []
     for i in snr_totflux:
@@ -143,19 +153,27 @@ def main():
     piffcat = fitsio.read(piff_path, columns=['BAND', 'GI_COLOR', 'IZ_COLOR'])
     piffcat = piffcat[piff_riz_mask]
 
-    print('Loading mdet catalog:', args.galcat)
-    f = h5.File(args.galcat, 'r')
-    dat = f.get('/mdet/noshear')
-    
+    if args.sheartype == 'mdet':
+        print('Loading mdet catalog:', args.galcat)
+        f = h5.File(args.galcat, 'r')
+        dat = f.get('/mdet/noshear')
+    elif args.sheartype == 'bfd':
+        print('Loading BFD catalog:', args.galcat)
+        f = fitsio.FITS(args.galcat)
+        dat = f[1]['mag_auto_g','mag_auto_r','mag_auto_i','mag_auto_z'][:]
+    else:
+        raise ValueError('Invalid shear type specified:', args.sheartype)
+
     # hardcoded for now
     gibins = np.linspace(-0.01, 3.51, 36) # offset to avoid default color (1.3) falling on bin edge
     izbins = np.linspace(-0.01, 0.71, 36) # offset to avoid default color (0.34) falling on bin edge
     
-    gal_gi_hist = bin_gals_by_color(dat, gibins, color='gi', shift_outliers=args.shift_outliers)
-    gal_iz_hist = bin_gals_by_color(dat, izbins, color='iz', shift_outliers=args.shift_outliers)
+    gal_gi_hist = bin_gals_by_color(dat, gibins, color='gi', shift_outliers=args.shift_outliers, sheartype=args.sheartype)
+    gal_iz_hist = bin_gals_by_color(dat, izbins, color='iz', shift_outliers=args.shift_outliers, sheartype=args.sheartype)
 
-    r2z_snr_ratio = calc_rel_band_weights(dat)[0]
-    i2z_snr_ratio = calc_rel_band_weights(dat)[1]
+    r2z_snr_ratio, i2z_snr_ratio, _ = calc_rel_band_weights(dat, sheartype=args.sheartype)
+    # r2z_snr_ratio = calc_rel_band_weights(dat, sheartype=args.sheartype)[0]
+    # i2z_snr_ratio = calc_rel_band_weights(dat, sheartype=args.sheartype)[1]
     print(r2z_snr_ratio, i2z_snr_ratio)
 
     # build dictionary of weighting info
