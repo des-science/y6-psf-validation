@@ -78,10 +78,10 @@ def _shift_outlier_gals(colorcat, bins, color):
         lo_colors = [0., 0.02, 0.04, 0.06, 0.08]
         hi_colors = [0.62, 0.64, 0.66, 0.68, 0.7]
 
-    rng = np.random.default_rng()
+    rng = np.random.default_rng(42)
     digitize_idx = np.digitize(colorcat, bins)
     colorcat[digitize_idx == 0] = rng.choice(lo_colors, len(np.nonzero(digitize_idx == 0)[0]))
-    colorcat[digitize_idx == 36] = rng.choice(lo_colors, len(np.nonzero(digitize_idx == 36)[0]))
+    colorcat[digitize_idx == 36] = rng.choice(hi_colors, len(np.nonzero(digitize_idx == 36)[0]))
 
     return colorcat
 
