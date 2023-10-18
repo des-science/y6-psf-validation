@@ -16,11 +16,11 @@ v4.2: added galaxy color PDFs to dict
 v4.3: divide weights by stellar fraction in each band to adjust relative weighting.
 v4.4: add ability to shift outlier galaxies to the N edge bins within the stars' color range.
 """
-import os, sys
-import fitsio
-import h5py as h5
-import numpy as np
+import os
 import pickle
+import numpy as np
+import h5py as h5
+import fitsio
 
 def parse_args():
     import argparse
@@ -33,27 +33,26 @@ def parse_args():
     )
     parser.add_argument('--piffdir',
                         default='/pscratch/sd/s/schutt20/y6a2_piff_testing/catalogs/',
-                        help='Where is the Piff catalog'
+                        help='Where is the Piff catalog [default: /pscratch/sd/s/schutt20/y6a2_piff_testing/catalogs/]'
     )
     parser.add_argument('--piffcat',
-                        default='y6a2_piff_v3_HOMs_v1_collated.fits',
-                        help="What's the Piff catalog's name (.fits)"
+                        default=None,
+                        help="Set through --sheartype. Is the catalog up-to-date?"
     )
     parser.add_argument('--piffmask',
-                        default='y6a2_piff_v3_HOMs_v1_mdet_inmask+coadd_riz_mask.npy',
-                        help="Mask for the Piff catalog (.npy)"
+                        default=None,
+                        help="Set through --sheartype. Is the mask up-to-date?"
     )
     parser.add_argument('--galcat',
-                        default=('/global/cfs/cdirs/des/y6-shear-catalogs/Y6A2_METADETECT_V5b/'
-                                 'metadetect_desdmv5a_cutsv5_patchesv5b.h5'),
-                        help="What's the galaxy catalog's name (.h5 or .fits)"
+                        default=None,
+                        help="Set through --sheartype. Is the catalog up-to-date?"
     )
     parser.add_argument('--sheartype',
-                        help="mdet or BFD?"
+                        help="mdet or bfd?"
     )
     parser.add_argument('--outdir',
                         default='/pscratch/sd/s/schutt20/y6a2_piff_testing/star_gal_weighting/',
-                        help='Where to save output dictionary'
+                        help='Where to save output dictionary [default: /pscratch/sd/s/schutt20/y6a2_piff_testing/star_gal_weighting/]'
     )
     parser.add_argument('--outname', # e.g. 'y6a2_piff_v3_HOMs_v1_weights_v4.4'
                         help="Name for output dictionary. Do not include .pkl extension"
@@ -63,9 +62,12 @@ def parse_args():
 
     return args
 
-def _get_shear_weights(dat):
+def _get_shear_weights(dat, sheartype):
     # 0.22 is shape noise after response correction (using Eq 13 in Gatti+21)
-    return 1/(0.22**2 + 0.5*(np.array(dat['gauss_g_cov_1_1']) + np.array(dat['gauss_g_cov_2_2'])))
+    if sheartype == 'mdet':
+        return 1/(0.22**2 + 0.5*(np.array(dat['gauss_g_cov_1_1']) + np.array(dat['gauss_g_cov_2_2'])))
+    elif sheartype == 'bfd':
+        return np.ones(len(dat))
 
 def _shift_outlier_gals(colorcat, bins, color):
     """randomly assign a color to outliers such that they fall into the closest
@@ -86,7 +88,7 @@ def _shift_outlier_gals(colorcat, bins, color):
     return colorcat
 
 def bin_gals_by_color(dat, bins, color, shift_outliers, sheartype):
-    w = _get_shear_weights(dat)
+    w = _get_shear_weights(dat, sheartype)
 
     if sheartype == 'mdet':
         colorcat = -2.5*np.log10(np.array(dat['pgauss_band_flux_%s'%color[0]])
@@ -130,16 +132,20 @@ def calc_rel_band_weights(dat, sheartype):
             print(snr_bandflux)
             snr_totflux.append(snr_bandflux)
         elif sheartype == 'bfd':
-            pass #TODO
+            # Marco's message: Mf_x/np.sqrt(cov_Mf_x) it’s the per band SN of the BFD fluxes
+            snr_bandflux = np.sum(dat['Mf_%s'%band]) / np.sqrt(np.sum(dat['cov_Mf_%s'%band]))
+            print(snr_bandflux)
+            snr_totflux.append(snr_bandflux)
+
     # calc relative snr ratios wrt z-band (reference band is arbitrary)
     rel_snr_ratios = []
     for i in snr_totflux:
         rel_snr_ratios.append(i / snr_totflux[-1])
     return rel_snr_ratios
 
-def main():
-    args = parse_args()
-    # Write text file logging what command line args were used
+def write_log(args):
+    """Write text file logging what command line args were used
+    """
     log_fn = os.path.join(args.outdir, '%s_args.log'%args.outname)
     print('Writing argument log file:', log_fn)
     arg_dict = vars(args)
@@ -147,33 +153,17 @@ def main():
         for arg in arg_dict:
             f.write('%s: %s\n'%(str(arg), str(arg_dict[arg])))
 
-    piff_path = os.path.join(args.piffdir, args.piffcat)
-    print('Loading Piff catalog:', piff_path)
-    piff_riz_mask = np.load(os.path.join(args.piffdir, args.piffmask))
-    piffcat = fitsio.read(piff_path, columns=['BAND', 'GI_COLOR', 'IZ_COLOR'])
-    piffcat = piffcat[piff_riz_mask]
-
-    if args.sheartype == 'mdet':
-        print('Loading mdet catalog:', args.galcat)
-        f = h5.File(args.galcat, 'r')
-        dat = f.get('/mdet/noshear')
-    elif args.sheartype == 'bfd':
-        print('Loading BFD catalog:', args.galcat)
-        f = fitsio.FITS(args.galcat)
-        dat = f[1]['mag_auto_g','mag_auto_r','mag_auto_i','mag_auto_z'][:]
-    else:
-        raise ValueError('Invalid shear type specified:', args.sheartype)
-
+def build_weight_dict(piffcat, dat, args):
     # hardcoded for now
     gibins = np.linspace(-0.01, 3.51, 36) # offset to avoid default color (1.3) falling on bin edge
     izbins = np.linspace(-0.01, 0.71, 36) # offset to avoid default color (0.34) falling on bin edge
     
-    gal_gi_hist = bin_gals_by_color(dat, gibins, color='gi', shift_outliers=args.shift_outliers, sheartype=args.sheartype)
-    gal_iz_hist = bin_gals_by_color(dat, izbins, color='iz', shift_outliers=args.shift_outliers, sheartype=args.sheartype)
+    gal_gi_hist = bin_gals_by_color(dat, gibins, color='gi', shift_outliers=args.shift_outliers,
+                                    sheartype=args.sheartype)
+    gal_iz_hist = bin_gals_by_color(dat, izbins, color='iz', shift_outliers=args.shift_outliers,
+                                    sheartype=args.sheartype)
 
     r2z_snr_ratio, i2z_snr_ratio, _ = calc_rel_band_weights(dat, sheartype=args.sheartype)
-    # r2z_snr_ratio = calc_rel_band_weights(dat, sheartype=args.sheartype)[0]
-    # i2z_snr_ratio = calc_rel_band_weights(dat, sheartype=args.sheartype)[1]
     print(r2z_snr_ratio, i2z_snr_ratio)
 
     # build dictionary of weighting info
@@ -203,11 +193,51 @@ def main():
     star_hists['gal/%s'%band] = gal_iz_hist / star_hists[band] / (len(bandstars) / len(piffcat))
     star_hists['w*gal/z'] = star_hists['gal/z'] #z is ref band
     print(star_hists)
+    
+    return star_hists
 
+def save_dict(star_hists, args):
+    # save dictionary
     outfile = os.path.join(args.outdir, args.outname+'.pkl')
     print('Saving weights dict:', outfile)
     with open(outfile, 'wb') as f:
         pickle.dump(star_hists, f)
+
+def main():
+    args = parse_args()
+
+    # set args.piffcat/piffmask/galcat so they get saved in log file
+    if args.sheartype == 'mdet':
+        args.piffcat = 'y6a2_piff_v3_HOMs_v1_collated.fits'
+        args.piffmask = 'y6a2_piff_v3_HOMs_v1_mdet_inmask+coadd_riz_mask.npy'
+        args.galcat = ('/global/cfs/cdirs/des/y6-shear-catalogs/Y6A2_METADETECT_V5b/'
+                                 'metadetect_desdmv5a_cutsv5_patchesv5b.h5')
+        print('Loading mdet catalog:', args.galcat)
+        f = h5.File(args.galcat, 'r')
+        dat = f.get('/mdet/noshear')
+    elif args.sheartype == 'bfd':
+        args.piffcat = 'y6a2_piff_v3_HOMs_BFD_v1_collated.fits'
+        args.piffmask = 'y6a2_piff_v3_HOMs_BFD_v1_hsmask-v3_goodexp_riz_mask.npy'
+        args.galcat = '/global/cfs/cdirs/des/y6-shear-catalogs/BFD_v2/BFD_v2_6_22_23_blinded.fits'
+        print('Loading BFD catalog:', args.galcat)
+        f = fitsio.FITS(args.galcat)
+        dat = f[1]['mag_auto_g','mag_auto_r','mag_auto_i','mag_auto_z',
+                   'Mf_g', 'Mf_r', 'Mf_i', 'Mf_z',
+                   'cov_Mf_g', 'cov_Mf_r', 'cov_Mf_i', 'cov_Mf_z'][:]
+    else:
+        raise ValueError('Invalid shear type specified:', args.sheartype)
+
+    write_log(args)
+
+    piff_path = os.path.join(args.piffdir, args.piffcat)
+    print('Loading Piff catalog:', piff_path)
+    piff_mask = np.load(os.path.join(args.piffdir, args.piffmask))
+    piffcat = fitsio.read(piff_path, columns=['BAND', 'GI_COLOR', 'IZ_COLOR'])
+    piffcat = piffcat[piff_mask] # faster to read then cut than read only good rows
+
+    star_hists = build_weight_dict(piffcat, dat, args)
+
+    save_dict(star_hists, args)
 
 if __name__ == '__main__':
     main()
