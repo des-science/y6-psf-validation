@@ -150,9 +150,11 @@ def matchExpDataToCatalog(cat_fits, exp_fits, match_column, outfile):
     fitsio.write(outfile, join_df.to_records())
     print('Wrote file: ', outfile)
 
-def cut_by_expo_list(cat_arr, exp_arr):
+def cut_bad_expos(cat, exp_arr):
+    """Makes a mask for a catalog cutting out entries with expnum in a bad exposure list.
+    """
     cat_expos = cat['EXPNUM']
-    mask = np.isin(cat_expos, exp_arr, invert=True)
+    mask = np.isin(cat_expos, exp_arr, invert=True) # the bfd list is for bad expos
 
     return mask
 
