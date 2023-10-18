@@ -99,11 +99,13 @@ def load_catalog(cat_dir, cat_fn, mask_fn, test=False):
         psf = fitsio.read(os.path.join(cat_dir, cat_fn),
                           columns=start_cols,
                           rows=list(range(100)))
+        mask = np.load(os.path.join(cat_dir, mask_fn))[:100]
+
     else:
         psf = fitsio.read(os.path.join(cat_dir, cat_fn),
                           columns=start_cols)
         mask = np.load(os.path.join(cat_dir, mask_fn))
-        psf = psf[mask]
+    psf = psf[mask]
     print('Nstars:', len(psf))
 
     return psf
