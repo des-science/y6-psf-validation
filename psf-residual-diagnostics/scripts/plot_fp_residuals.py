@@ -18,11 +18,12 @@ Major TODOs:
 2. save the calculated hexbin data and allow for loading this pre-calculated data
     - DONE but needs testing
 3. enable cutting to multiple bands, e.g. griz, riz, etc
+    - DONE but needs testing
 """
-import sys
 import os
-import numpy as np
+import pickle
 import argparse
+import numpy as np
 from matplotlib import pyplot as plt
 import fitsio
 from toFocal import toFocalArcmin
@@ -36,27 +37,34 @@ plt.style.use('default.mplstyle')
 # Note: modifications made in a function to a global dictionary persist 
 # outside of the function. This is not true of immutables unless the `global`
 # keyword is used to define the variable in the function.
-hexbin_kw = {'C':None, 'gridsize':500, 'mincnt':1, 'vmin':-1, 'vmax':1, 'cmap':'RdBu_r'}
+hexbin_kw = {'gridsize':500, 'mincnt':1, 'vmin':-1, 'vmax':1, 'cmap':'RdBu_r'}
 cbar_kw = {}
 cbax_kw = {'ylabel': None}
-plot_kw = {'subplot_dims': (1,1), 'figsize': (9,8), 'data':None, 'title':None,
-           'hexbin_kw': hexbin_kw, 'cbar_kw': cbar_kw, 'cbax_kw': cbax_kw}
+plot_kw = {'subplot_dims': (1,1), 'figsize': (9,8), 'data':[None], 'title':None,
+           'cbar_kw': cbar_kw, 'cbax_kw': cbax_kw}
 
 def parse_args():
     parser = argparse.ArgumentParser(
         description='Plot PSF diagnostics (T, e1, e2, residuals thereof) over the focal plane.'
     )
     parser.add_argument('--piffcat',
-        default=('/global/cfs/projectdirs/des/schutt20/catalogs/y6a2_piff/v3_HOM_mdet/'
-                 'y6a2_piff_v3_HOMs_v1_hsmask-v3_mdet-v5b_w-v1_riz_allcols.fits'),
+        default=('/global/cfs/cdirs/des/schutt20/catalogs/y6a2_piff/v3_HOM_bfd'
+                 '/y6a2_piff_v3_HOMs_BFD_v1_collated.fits'),
         type=str,
         help='Path to input Piff catalog.'
+    )
+    parser.add_argument('--piffmask',
+        default=('/global/cfs/cdirs/des/schutt20/catalogs/y6a2_piff/v3_HOM_bfd'
+                 '/y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_griz_mask.npy'),
+        type=str,
+        help='Path to mask for input Piff catalog.'
     )
     parser.add_argument('--plot_type',
         type=str,
         help="Type of plot to plot. Options are: ['nstar', 'T', 'e1e2', 'dT_frac', 'de1e2']."
     )
     parser.add_argument('--n_rows',
+        default=None,
         type=int,
         help='Number of rows to use for calculations and plotting.'
     )
@@ -65,7 +73,7 @@ def parse_args():
         type=str,
         help='Cut catalog to stars in this band.'
     )
-    parser.add_argument('--load',
+    parser.add_argument('--load_data',
         default=False,
         action='store_const',
         const=True,
@@ -89,23 +97,28 @@ def parse_args():
         const=True,
         help='Whether to show plot in interactive window (i.e. plt.show()).'
     )
-    parser.add_argument('--filestem',
-        default='y6a2_piff_v3_HOMs_v1',
+    # parser.add_argument('--filestem',
+    #     default='y6a2_piff_v3_HOMs_v1',
+    #     type=str,
+    #     help=("String to start all figure filenames. Filenames will be formatted as"
+    #           " {filestem}_{band}_{plot_type}_{version}.pdf")
+    # )
+    parser.add_argument('--in_version',
         type=str,
-        help=("String to start all figure filenames. Filenames will be formatted as"
-              "'%s_%s_%s_%s.pdf'%(filestem, band, plot_type, version)")
+        help=("Version number to use to load dataset. Expected filename format is"
+              " {filestem}_{band}_{plot_type}_{version}.pkl")
     )
-    parser.add_argument('--version',
-        default='v1',
+    parser.add_argument('--out_version',
         type=str,
-        help=("Version number to tag filename. Filenames will be formatted as"
-              "'%s_%s_%s_%s.pdf'%(filestem, band, plot_type, version)")
+        help=("Version number to tag output filenames. Filenames will be formatted as"
+              " {filestem}_{band}_{plot_type}_{version}.pdf/pkl")
     )
     parser.add_argument('--outdir',
-        default=('/pscratch/sd/s/schutt20/y6a2_piff_testing/figures/des-y6-psf'
-                 '/fp/y6a2_piff_v3_HOMs_v1_hsmask-v3_mdet-v5b_w-v1_riz'),
+        default=('/pscratch/sd/s/schutt20/y6-psf-validation/psf-residual-diagnostics/'
+                 'output/y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_griz/focal_plane/'),
         type=str,
-        help='Directory to save output plots.'
+        help=('Directory to save output data, plots, and logfiles.'
+              ' Each will be saved in separate subdirs.')
     )
 
     args = parser.parse_args()
@@ -114,7 +127,7 @@ def parse_args():
 
 def write_log(args, outdir, tag):
     # Write text file logging what command line args were used
-    log_fn = os.path.join(pathOut, f'args_{tag}.log')
+    log_fn = os.path.join(outdir, 'logs', f'args_{tag}.log')
     print('Writing argument log file:', log_fn)
     if not isinstance(args, dict):
         arg_dict = vars(args)
@@ -124,26 +137,26 @@ def write_log(args, outdir, tag):
         for arg in arg_dict:
             f.write(f'{str(arg)}: {str(arg_dict[arg])}\n')
 
-def set_plot_defaults():
-    """set some plotting defaults"""
-    mpl.rc(('lines', 'axes') , linewidth=1.5)
-    mpl.rc(('xtick', 'ytick'), labelsize=18, direction='in')
-    mpl.rc(('xtick.major', 'ytick.major'), width=1)
-    mpl.rcParams['axes.labelsize'] = 23
-    mpl.rcParams['font.family'] = 'serif'
-    mpl.rcParams['mathtext.fontset'] = 'cm'
-    mpl.rcParams['legend.fontsize'] = 18
-    mpl.rcParams['axes.titlesize'] = 23
-    mpl.rcParams['font.size'] = 23
+# def set_plot_defaults():
+#     """set some plotting defaults"""
+#     mpl.rc(('lines', 'axes') , linewidth=1.5)
+#     mpl.rc(('xtick', 'ytick'), labelsize=18, direction='in')
+#     mpl.rc(('xtick.major', 'ytick.major'), width=1)
+#     mpl.rcParams['axes.labelsize'] = 23
+#     mpl.rcParams['font.family'] = 'serif'
+#     mpl.rcParams['mathtext.fontset'] = 'cm'
+#     mpl.rcParams['legend.fontsize'] = 18
+#     mpl.rcParams['axes.titlesize'] = 23
+#     mpl.rcParams['font.size'] = 23
 
 def plot_fp_on_ax(ax):
     """given an ax, plots a hexbin on the ax. Uses global hexbin_kw for data and options."""
-
     polycol = ax.hexbin(**hexbin_kw)
     ax.set_aspect('equal')
     ax.set_box_aspect(1)
     ax.set_xticklabels([])
     ax.set_yticklabels([])
+    ax.grid(False)
 
     return polycol
 
@@ -152,13 +165,15 @@ def plot_fp_hexbin():
     """creates a figure and set of axes matching the number of input datasets in
     `plot_kw['data']`. Plots the data (either preloaded or calculated from the catalog)
     and a colorbar for the sets. The colorbar is only rendered for the last dataset,
-    so datasets should only plotted on one fig if they have the same (vmin, vmax)."""
+    so datasets should only be plotted on one fig if they have the same (vmin, vmax)."""
 
     fig, axs = plt.subplots(
         plot_kw['subplot_dims'][0],
         plot_kw['subplot_dims'][1],
         figsize=plot_kw['figsize']
     )
+    n_datasets = plot_kw['subplot_dims'][0] * plot_kw['subplot_dims'][1]
+    print(f'Plotting {n_datasets} dataset(s)...')
     # plot loaded data
     # if polycol_list is not None:
     #     if len(polycol_list) > 1:
@@ -180,7 +195,7 @@ def plot_fp_hexbin():
     polycol_list = []
 
     # handle plotting N datasets on N axes
-    if plot_kw['subplot_dims'][0] * plot_kw['subplot_dims'][1] > 1:
+    if n_datasets > 1:
         for i, ax in enumerate(axs):
             ax.set_title(plot_kw['title'][i])
             hexbin_kw['C'] = plot_kw['data'][i]
@@ -191,12 +206,12 @@ def plot_fp_hexbin():
                 bounds = [left + width*(1 + pad), bottom, width, height]
                 ax.set_position(bounds)
     else: # otherwise just plot on one ax
-        hexbin_kw['C'] = plot_kw['data']
+        hexbin_kw['C'] = plot_kw['data'][0]
         axs.set_title(plot_kw['title'])
         polycol_list.append(plot_fp_on_ax(axs))
 
     # renders colorbar for last dataset
-    cbar = pretty_colorbar(polycol_list[-1], cbar_kw=plot_kw['cbar_kw'], cbax_kw=plot_kw['cbax_kw'])
+    _ = pretty_colorbar(polycol_list[-1], cbar_kw=plot_kw['cbar_kw'], cbax_kw=plot_kw['cbax_kw'])
 
     return fig, axs, polycol_list
 
@@ -204,30 +219,33 @@ def get_cat_recarr(cat_path, band=None, n_rows=None):
     """takes path to the input Piff catalog as input. Applies optional filters
     on the catalog. Returns a recarray of the catalog with the relevant columns."""
 
+    print('Loading catalog:', cat_path)
     cols = ['T_DATA', 'T_MODEL', 'G1_DATA', 'G1_MODEL', 'G2_DATA', 'G2_MODEL',
             'CCDNUM', 'X', 'Y', 'BAND', 'GI_COLOR', 'IZ_COLOR']
     piffcat = fitsio.read(cat_path, columns=cols)
+    print('Done.')
 
     # optionally cut down to random `n_rows` entries to limit plot rendering time
-    if n_rows is not None:
-        print('Cutting to %i random entries. %f of total catalog.'%(n_rows, n_rows/len(piffcat)))
-        rng = np.random.default_rng(1234)
-        nstar = int(n_rows)
-        idx_sample = rng.integers(low=0, high=len(piffcat), size=nstar) #high is exclusive
-        piffcat = piffcat[idx_sample]
+    # TODO: CURRENTLY NOT COMPATIBLE WITH MASK LATER
+    # if n_rows is not None:
+    #     print('Cutting to %i random entries. %f of total catalog.'%(n_rows, n_rows/len(piffcat)))
+    #     rng = np.random.default_rng(1234)
+    #     nstar = int(n_rows)
+    #     idx_sample = rng.integers(low=0, high=len(piffcat), size=nstar) #high is exclusive
+    #     piffcat = piffcat[idx_sample]
 
     # optionally add band filter
-    if band is not None:
-        print('Using only %s band.'%band)
-        piffcat = piffcat[piffcat['BAND'] == band]
+    if band != 'griz':
+        print('Using only %s band(s).'%band)
+        piffcat = piffcat[np.isin(piffcat['BAND'], list(band))]
 
     return piffcat
 
 def get_cat_fp_coords(piffcat):
     """returns catalog focal plane coordinates in arcmin"""
-
+    print('Calculating focal plane coordinates.')
     uu, vv = toFocalArcmin(piffcat['CCDNUM'], piffcat['X'], piffcat['Y'])
-
+    print('Done.')
     return uu, vv
 
 def calc_fractional_residuals(piffcat):
@@ -239,7 +257,7 @@ def calc_fractional_residuals(piffcat):
 
     return dT_frac, de1_frac, de2_frac
 
-def plot_nstar(polycol_list):
+def plot_nstar():
     """plot stellar count over focal plane"""
 
     # set plotting config
@@ -248,15 +266,14 @@ def plot_nstar(polycol_list):
     hexbin_kw['cmap'] = 'Greys_r'
     cbax_kw['ylabel'] = 'Stellar count'
 
-    fig, axs, polycol_list = plot_fp_hexbin(polycol_list)
+    fig, axs, polycol_list = plot_fp_hexbin()
 
     return fig, axs, polycol_list
 
-def plot_T(polycol_list, piffcat):
+def plot_T(piffcat):
     """plot T-<T> over focal plane"""
 
     vmax = 0.08
-    print('mean T:', mean_T)
     hexbin_kw['vmin'] = -vmax
     hexbin_kw['vmax'] = vmax
     hexbin_kw['cmap'] = 'RdBu_r'
@@ -264,13 +281,13 @@ def plot_T(polycol_list, piffcat):
     
     if piffcat is not None:
         mean_T = np.mean(piffcat['T_DATA'])
-        plot_kw['data'] = piffcat['T_DATA'] - mean_T
-
-    fig, axs, polycol_list = plot_fp_hexbin(polycol_list)
+        plot_kw['data'] = [piffcat['T_DATA'] - mean_T]
+        print('mean T:', mean_T)
+    fig, axs, polycol_list = plot_fp_hexbin()
 
     return fig, axs, polycol_list
 
-def plot_e1e2(oolycol_list, piffcat):
+def plot_e1e2(piffcat):
     """plot absolute e1 and e2 over focal plane"""
 
     vmax = 0.05
@@ -285,7 +302,7 @@ def plot_e1e2(oolycol_list, piffcat):
     if piffcat is not None:
         plot_kw['data'] = [piffcat['G1_DATA'], piffcat['G2_DATA']]    
 
-    fig, axs, polycol_list = plot_fp_hexbin(polycol_list)
+    fig, axs, polycol_list = plot_fp_hexbin()
 
     return fig, axs, polycol_list
 
@@ -304,13 +321,13 @@ def plot_dT_frac(piffcat):
     
     if piffcat is not None:
         dT_frac = (piffcat['T_DATA']-piffcat['T_MODEL'])/piffcat['T_MODEL']
-        plot_kw['data'] = dT_frac
+        plot_kw['data'] = [dT_frac]
 
-    fig, axs, polycol_list = plot_fp_hexbin(polycol_list)
+    fig, axs, polycol_list = plot_fp_hexbin()
 
     return fig, axs, polycol_list
 
-def plot_de1e2(polycol_list, piffcat):
+def plot_de1e2(piffcat):
     """ plot e1 and e2 residuals over focal plane"""
 
     # set plotting config
@@ -328,7 +345,7 @@ def plot_de1e2(polycol_list, piffcat):
         de2 = piffcat['G2_DATA']-piffcat['G2_MODEL']
         plot_kw['data'] = [de1, de2]
 
-    fig, axs, polycol_list = plot_fp_hexbin(polycol_list)
+    fig, axs, polycol_list = plot_fp_hexbin()
 
     return fig, axs, polycol_list
 
@@ -349,16 +366,20 @@ def load_data(indir, tag):
     args.
     """
     filename = f'{tag}.pkl'
-    infile = os.path.join(indir, filename)
+    infile = os.path.join(indir, 'data', filename)
     print('Loading data:', infile)
     try:
-        polycol_list = pickle.load(infile)
+        with open(infile, 'rb') as f:
+            polycol_list = pickle.load(f)
+        print('Loading done.')
     except OSError as e:
         print(f"Unable to open {infile}: {e}")
 
     # set x, y, and C data in plot/hexbin dicts
-    hexbin_kw['x'], hexbin_kw['y'] = polycol_list[0].get_offsets()
-    plot_kw['data'] = [polycol.get_array for polycol in polycol_list]
+    hexbin_kw['x'] = polycol_list[0].get_offsets()[:,0]
+    hexbin_kw['y'] = polycol_list[0].get_offsets()[:,1]
+    hexbin_kw['mincnt'] = None
+    plot_kw['data'] = [polycol.get_array() for polycol in polycol_list]
 
     return polycol_list
 
@@ -366,39 +387,56 @@ def save_data(dataset, outdir, tag):
     """pickle dataset that makes the plot(s).
     """
     filename = f'{tag}.pkl'
-    outfile = os.path.join(outdir, filename)
+    outfile = os.path.join(outdir, 'data', filename)
     print('Saving data:', outfile)
-    pickle.dump(dataset, outfile)
+    with open(outfile, 'wb') as f:
+        pickle.dump(dataset, f)
 
 def save_fig(fig, outdir, tag, show=False):
     """save and optionally show figure in interactive window."""
 
     plotname = f'{tag}.pdf'
-    outfile = os.path.join(outdir, plotname)
+    pngname = f'{tag}.png'
+    outfile = os.path.join(outdir, 'figures', plotname)
     print('Saving figure:', outfile)
-    fig.savefig(file_name, bbox_inches='tight', dpi=100)
+    fig.savefig(outfile, bbox_inches='tight', dpi=100)
+    outfile = os.path.join(outdir, 'figures', pngname)
+    fig.savefig(outfile, bbox_inches='tight', dpi=100)
     if show:
         plt.show()
 
 def main():
     args = parse_args()
-    
+
+    if args.band is None:
+        args.band = 'griz' # for plot filename tagging
+
+    # setup output directory
+    if not os.path.exists(args.outdir):
+            os.makedirs(os.path.join(args.outdir, 'data'))
+            os.makedirs(os.path.join(args.outdir, 'figures'))
+            os.makedirs(os.path.join(args.outdir, 'logs'))
+
     # write log of command line args
-    tag = f'{args.filestem}_{args.band}_{args.plot_type}_{args.version}'
-    write_log(args, args.outdir, tag)
+    # out_tag = f'{args.filestem}_{args.band}_{args.plot_type}_{args.out_version}'
+    out_tag = f'{args.band}_{args.plot_type}_{args.out_version}'
+    write_log(args, args.outdir, out_tag)
 
     # load data or read in piff catalog
-    if args.load:
-        polycol_list = load_data(args.outdir, tag)
+    if args.load_data:
+        # in_tag = f'{args.filestem}_{args.band}_{args.plot_type}_{args.in_version}'
+        in_tag = f'{args.band}_{args.plot_type}_{args.in_version}'
+        polycol_list = load_data(args.outdir, in_tag)
         piffcat = None
     else:
         piffcat = get_cat_recarr(args.piffcat, args.band, args.n_rows)
+        print('Applying mask.')
+        mask = np.load(args.piffmask)
+        piffcat = piffcat[mask]
+        print('Done.')
         uu, vv = get_cat_fp_coords(piffcat)
         hexbin_kw['x'] = -vv
         hexbin_kw['y'] = -uu
-        # setup output directory
-        if not os.path.exists(args.outdir):
-            os.makedirs(args.outdir)
 
     # Select plot type
     # valid_types = [
@@ -425,21 +463,18 @@ def main():
     else:
         raise ValueError('Invalid plot_type:', args.plot_type)
 
-    if args.band is None:
-        args.band = 'riz' # for plot filename tagging
-
     if args.save_data:
         save_data(
             polycol_list,
             outdir=args.outdir,
-            tag=tag
+            tag=out_tag
         )
 
     if args.save_fig:
         save_fig(
             fig,
             outdir=args.outdir,
-            tag=tag,
+            tag=out_tag,
             show=args.show
         )
 
