@@ -46,6 +46,6 @@ def pretty_colorbar(mappable, pos='right', cbar_kw={}, cbax_kw=None):
     cax = f.add_axes(bounds)
     cbar = f.colorbar(mappable, cax=cax, **cbar_kw)
     if cbax_kw is not None:
-        cax.set_ylabel(**cbax_kw)
+        cax.set(**cbax_kw)
     return cbar
 
