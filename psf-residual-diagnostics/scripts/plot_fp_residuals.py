@@ -17,7 +17,8 @@ python plot_fp_residuals.py --plot_type dT_frac --load_data --in_version v01
 --out_version v02 --save_data --save_fig --show
 
 Major TODOs:
-4. enable loading, plotting, and/or saving all plot types in one run
+3. enable cutting to multiple bands, e.g. griz, riz, etc
+    - DONE but needs testing
 """
 import os
 import pickle
@@ -39,7 +40,7 @@ plt.style.use('default.mplstyle')
 hexbin_kw = {'gridsize':500, 'mincnt':1, 'vmin':-1, 'vmax':1, 'cmap':'RdBu_r'}
 cbar_kw = {}
 cbax_kw = {'ylabel': None}
-plot_kw = {'subplot_dims': (1,1), 'figsize': (9,8), 'data':[None], 'title':None,
+plot_kw = {'subplot_dims': (1,1), 'figsize': (5,4), 'data':[None], 'title':None,
            'cbar_kw': cbar_kw, 'cbax_kw': cbax_kw}
 
 def parse_args():
@@ -47,20 +48,29 @@ def parse_args():
         description='Plot PSF diagnostics (T, e1, e2, residuals thereof) over the focal plane.'
     )
     parser.add_argument('--piffcat',
-        default=('/global/cfs/cdirs/des/schutt20/catalogs/y6a2_piff/v3_HOM_bfd'
-                 '/y6a2_piff_v3_HOMs_BFD_v1_collated.fits'),
+        default=('/pscratch/sd/s/schutt20/y6a2_piff_testing/catalogs/'
+                 'y6a2_piff_v3_HOMs_BFD_v1_collated.fits'),
         type=str,
-        help='Path to input Piff catalog. [default: y6a2_piff_v3_HOMs_BFD_v1_collated.fits]'
+        help='Path to input Piff catalog.'
     )
     parser.add_argument('--piffmask',
         default=('/global/cfs/cdirs/des/schutt20/catalogs/y6a2_piff/v3_HOM_bfd'
-                 '/y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_griz_mask.npy'),
+                 '/y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_griz_mask.npy'),
+
         type=str,
-        help='Path to mask for input Piff catalog. [default: y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_griz_mask.npy]'
+        help='Path to mask for input Piff catalog.'
     )
     parser.add_argument('--plot_type',
         type=str,
-        help="Type of plot to plot. Options are: ['nstar', 'T', 'e1e2', 'dT_frac', 'de1e2']."
+        choices=['nstar', 'T', 'e1e2', 'dT_frac', 'de1e2'],
+        required=True,
+        help="Type of plot to plot. Options are: ['nstar', 'T', 'e1e2', 'dT_frac', 'de1e2']. Required."
+    )
+    parser.add_argument('--order',
+        type=int,
+        choices=[2, 4],
+        required=True,
+        help="Order of moments to plot Options are [2, 4]. Required."
     )
     parser.add_argument('--n_rows',
         default=None,
@@ -70,7 +80,7 @@ def parse_args():
     parser.add_argument('--band',
         default=None,
         type=str,
-        help='Cut catalog to stars in this band.'
+        help="Cut catalog to stars in this/these band(s), e.g. 'riz', 'ri' 'z'."
     )
     parser.add_argument('--load_data',
         default=False,
@@ -98,22 +108,22 @@ def parse_args():
     )
     parser.add_argument('--in_version',
         type=str,
+        required=True,
         help=("Version number to use to load dataset. Expected filename format is"
-              " {band}_{plot_type}_{version}.pkl")
+              " {band}_{plot_type}_{version}.pkl. Required." )
     )
     parser.add_argument('--out_version',
         type=str,
+        required=True,
         help=("Version number to tag output filenames. Filenames will be formatted as"
-              " {band}_{plot_type}_{version}.pdf/pkl")
+              " {band}_{plot_type}_{version}.pdf/pkl. Required.")
     )
     parser.add_argument('--outdir',
         default=('/pscratch/sd/s/schutt20/y6-psf-validation/psf-residual-diagnostics/'
-                 'output/y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_griz/focal_plane/'),
+                 'output/y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_griz/focal_plane/'),
         type=str,
         help=('Directory to save output data, plots, and logfiles.'
-              ' Each will be saved in separate subdirs.'
-              ' [default: y6-psf-validation/psf-residual-diagnostics/output/'
-              'y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_griz/focal_plane/]')
+              ' Each will be saved in separate subdirs.')
     )
 
     args = parser.parse_args()
@@ -145,7 +155,6 @@ def plot_fp_on_ax(ax):
 
     return polycol
 
-# def plot_fp_hexbin(polycol_list=None):
 def plot_fp_hexbin():
     """creates a figure and set of axes matching the number of input datasets in
     `plot_kw['data']`. Plots the data (either preloaded or calculated from the catalog)
@@ -166,7 +175,8 @@ def plot_fp_hexbin():
     # handle plotting N datasets on N axes
     if n_datasets > 1:
         for i, ax in enumerate(axs):
-            ax.set_title(plot_kw['title'][i])
+            if plot_kw['title'] is not None:
+                ax.set_title(plot_kw['title'][i])
             hexbin_kw['C'] = plot_kw['data'][i]
             polycol_list.append(plot_fp_on_ax(ax))
             if i > 0:
@@ -190,6 +200,7 @@ def get_cat_recarr(cat_path):
 
     print('Loading catalog:', cat_path)
     cols = ['T_DATA', 'T_MODEL', 'G1_DATA', 'G1_MODEL', 'G2_DATA', 'G2_MODEL',
+            'T4_DATA', 'T4_MODEL', 'G41_DATA', 'G41_MODEL', 'G42_DATA', 'G42_MODEL',
             'CCDNUM', 'X', 'Y', 'BAND', 'GI_COLOR', 'IZ_COLOR']
     piffcat = fitsio.read(cat_path, columns=cols)
     print('Done.')
@@ -203,7 +214,7 @@ def cut_catalog(piffcat, band=None, n_rows=None):
 
     # optionally cut down to random `n_rows` entries to limit plot rendering time
     if n_rows is not None:
-        print(f'Cutting to {n_rows} random entries. {n_rows/len(piffcat)*100:.2f}% of total catalog.')
+        print(f'Cutting to {n_rows} random entries. {n_rows/len(piffcat)*100}% of total catalog.')
         rng = np.random.default_rng(1234)
         nstar = int(n_rows)
         idx_sample = rng.integers(low=0, high=len(piffcat), size=nstar) #high is exclusive
@@ -211,9 +222,8 @@ def cut_catalog(piffcat, band=None, n_rows=None):
 
     # optionally add band filter
     if band != 'griz':
-        bmask = np.isin(piffcat['BAND'], list(band))
-        print(f'Using only {band} band(s). {np.sum(bmask)/len(piffcat)*100:.2f}% of total catalog.')
-        piffcat = piffcat[bmask]
+        print('Using only %s band(s).'%band)
+        piffcat = piffcat[np.isin(piffcat['BAND'], list(band))]
 
     return piffcat
 
@@ -225,14 +235,18 @@ def get_cat_fp_coords(piffcat):
     print('Done.')
     return uu, vv
 
-def calc_fractional_residuals(piffcat):
+def calc_fractional_residuals(piffcat, order):
     """calc fractional residuals using model values as denominator (less noisy)"""
+    if order == 2:
+        dT_frac = (piffcat['T_DATA']-piffcat['T_MODEL'])/piffcat['T_MODEL']
+        de1 = (piffcat['G1_DATA']-piffcat['G1_MODEL'])
+        de2 = (piffcat['G2_DATA']-piffcat['G2_MODEL'])
+    elif order == 4:
+        dT_frac = ((piffcat['T4_DATA']-piffcat['T_DATA'])-(piffcat['T4_MODEL']-piffcat['T_MODEL']))/(piffcat['T4_MODEL']-piffcat['T_MODEL'])
+        de1 = (piffcat['G41_DATA']-piffcat['G41_MODEL'])
+        de2 = (piffcat['G42_DATA']-piffcat['G42_MODEL'])
 
-    dT_frac = (piffcat['T_DATA']-piffcat['T_MODEL'])/piffcat['T_MODEL']
-    de1_frac = (piffcat['G1_DATA']-piffcat['G1_MODEL'])/piffcat['G1_MODEL']
-    de2_frac = (piffcat['G2_DATA']-piffcat['G2_MODEL'])/piffcat['G2_MODEL']
-
-    return dT_frac, de1_frac, de2_frac
+    return dT_frac, de1, de2
 
 def plot_nstar():
     """plot stellar count over focal plane"""
@@ -247,7 +261,7 @@ def plot_nstar():
 
     return fig, axs, polycol_list
 
-def plot_T(piffcat):
+def plot_T(piffcat, order):
     """plot T-<T> over focal plane"""
 
     vmax = 0.08
@@ -264,66 +278,97 @@ def plot_T(piffcat):
 
     return fig, axs, polycol_list
 
-def plot_e1e2(piffcat):
+def plot_e1e2(piffcat, order):
     """plot absolute e1 and e2 over focal plane"""
 
     vmax = 0.05
     plot_kw['subplot_dims'] = (1,2)
-    plot_kw['figsize'] = (17,8)
-    plot_kw['title'] = [r'$e_1$', r'$e_2$']
+    plot_kw['figsize'] = (9,4)
+    plot_kw['title'] = None
     hexbin_kw['vmin'] = -vmax
     hexbin_kw['vmax'] = vmax
     hexbin_kw['cmap'] = 'RdBu_r'
     cbax_kw['ylabel'] = None
 
     if piffcat is not None:
-        plot_kw['data'] = [piffcat['G1_DATA'], piffcat['G2_DATA']]    
+        plot_kw['data'] = [piffcat['G1_DATA'], piffcat['G2_DATA']]
 
     fig, axs, polycol_list = plot_fp_hexbin()
 
+    if order == 2:
+        labels = [r'$e^{(2)}_1$', r'$e^{(2)}_2$']
+    elif order == 4:
+        labels = [r'$e^{(4)}_1$', r'$e^{(4)}_2$']
+    for ax, label in zip(axs, labels):
+        ax.text(
+            0.05, 0.97,
+            label,
+            fontsize=18,
+            horizontalalignment='left',
+            verticalalignment='top',
+            transform=ax.transAxes
+        )
     return fig, axs, polycol_list
 
-def plot_dT_frac(piffcat):
+def plot_dT_frac(piffcat, order='second'):
     """ plot fractional size residuals (dT/T) over focal plane"""
 
     # set plotting config
-    vmax = 0.015
+    if order == 2:
+        vmax = 0.015
+        cbax_kw['ylabel'] = r'$\delta T^{(2)}/T^{(2)}$'
+        cbar_kw['ticks'] = [-0.012, -0.006, 0, 0.006, 0.012]
+
+    elif order == 4:
+        vmax = 0.025
+        cbax_kw['ylabel'] = r'$\delta T^{(4)}/T^{(4)}$'
     plot_kw['subplot_dims'] = (1,1)
-    plot_kw['figsize'] = (9,8)
+    plot_kw['figsize'] = (5,4)
     plot_kw['title'] = None
     hexbin_kw['vmin'] = -vmax
     hexbin_kw['vmax'] = vmax
     hexbin_kw['cmap'] = 'RdBu_r'
-    cbax_kw['ylabel'] = r'$\delta T/T$'
     
     if piffcat is not None:
-        dT_frac = (piffcat['T_DATA']-piffcat['T_MODEL'])/piffcat['T_MODEL']
+        dT_frac, _, _ = calc_fractional_residuals(piffcat, order=order)
         plot_kw['data'] = [dT_frac]
 
     fig, axs, polycol_list = plot_fp_hexbin()
 
     return fig, axs, polycol_list
 
-def plot_de1e2(piffcat):
+def plot_de1e2(piffcat, order):
     """ plot e1 and e2 residuals over focal plane"""
 
     # set plotting config
     vmax = 0.005
     plot_kw['subplot_dims'] = (1,2)
-    plot_kw['figsize'] = (17,8)
-    plot_kw['title'] = [r'$\delta e_1$', r'$\delta e_2$']
+    plot_kw['figsize'] = (9,4)
+    plot_kw['title'] = None
     hexbin_kw['vmin'] = -vmax
     hexbin_kw['vmax'] = vmax
     hexbin_kw['cmap'] = 'RdBu_r'
     cbax_kw['ylabel'] = None
 
     if piffcat is not None:
-        de1 = piffcat['G1_DATA']-piffcat['G1_MODEL']
-        de2 = piffcat['G2_DATA']-piffcat['G2_MODEL']
+        _, de1, de2 = calc_fractional_residuals(piffcat, order=order)
         plot_kw['data'] = [de1, de2]
 
     fig, axs, polycol_list = plot_fp_hexbin()
 
+    if order == 2:
+        labels = [r'$\delta e^{(2)}_1$', r'$\delta e^{(2)}_2$']
+    if order == 4:
+        labels = [r'$\delta e^{(4)}_1$', r'$\delta e^{(4)}_2$']
+    for ax, label in zip(axs, labels):
+        ax.text(
+            0.05, 0.97,
+            label,
+            fontsize=18,
+            horizontalalignment='left',
+            verticalalignment='top',
+            transform=ax.transAxes
+        )
     return fig, axs, polycol_list
 
 def load_data(indir, tag):
@@ -343,7 +388,7 @@ def load_data(indir, tag):
     # set x, y, and C data in plot/hexbin dicts
     hexbin_kw['x'] = polycol_list[0].get_offsets()[:,0]
     hexbin_kw['y'] = polycol_list[0].get_offsets()[:,1]
-    hexbin_kw['mincnt'] = None # or else saved array won't get plotted
+    hexbin_kw['mincnt'] = None
     plot_kw['data'] = [polycol.get_array() for polycol in polycol_list]
 
     return polycol_list
@@ -422,13 +467,13 @@ def main():
     if args.plot_type == 'nstar':
         fig, _, polycol_list = plot_nstar()
     elif args.plot_type == 'T':
-        fig, _, polycol_list = plot_T(piffcat)
+        fig, _, polycol_list = plot_T(piffcat, args.order)
     elif args.plot_type == 'e1e2':
-        fig, _, polycol_list = plot_e1e2(piffcat)
+        fig, _, polycol_list = plot_e1e2(piffcat, args.order)
     elif args.plot_type == 'dT_frac':
-        fig, _, polycol_list = plot_dT_frac(piffcat)
+        fig, _, polycol_list = plot_dT_frac(piffcat, args.order)
     elif args.plot_type == 'de1e2':
-        fig, _, polycol_list = plot_de1e2(piffcat)
+        fig, _, polycol_list = plot_de1e2(piffcat, args.order)
     else:
         raise ValueError('Invalid plot_type:', args.plot_type)
 
