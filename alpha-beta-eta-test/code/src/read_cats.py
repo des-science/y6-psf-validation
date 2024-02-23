@@ -384,14 +384,16 @@ def read_data(exps, work, keys, limit_bands=None, prefix='piff', use_reserved=Fa
 def read_data_y6(datafile, keys):
 
     import fitsio as fio
-    all_keys = keys
-    all_data = { key : [] for key in all_keys }
+#     all_keys = keys
+#     all_data = { key : [] for key in all_keys }
 
-    d_ = fio.read(datafile)
-    for key in keys:
-        all_data[key] = d_[key]
+#     d_ = fio.read(datafile)
+#     for key in keys:
+#         all_data[key] = d_[key]
+    all_data = fio.read(datafile, columns=keys)
 
     return all_data
+    
 
 
 def read_data_stars(exps, work, keys, limit_bands=None, prefix='piff', use_reserved=False, frac=1.,  verbose=False):
