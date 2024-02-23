@@ -1,50 +1,60 @@
 import os
-today = '04-25-23_'
 
 def parse_args():
     import argparse
     parser = argparse.ArgumentParser(description='Correlation of reserved stars')
     
     parser.add_argument('--piff_cat',
-                        default='/home/dfa/sobreira/alsina/catalogs/y3a1-v29',
+                        default=('/global/cfs/cdirs/des/schutt20/catalogs/'
+                                 'y6a2_piff_v3_HOMs_v1_hsmask-v3_mdet-v5b_w-v2_riz_rhotau_input.fits'),
                         help='Full Path to the Only stars Piff catalog')
-    parser.add_argument('--exps_file',
-                        default='/home/dfa/sobreira/alsina/Y3_shearcat_tests/alpha-beta-eta-test/code/ally3.grizY',
-                        #default='/home/dfa/sobreira/alsina/DESWL/psf/testexp', 
+    parser.add_argument('--exps_file', default=None,
                         help='list of exposures (in lieu of separate exps)')
     parser.add_argument('--bands', default='riz', type=str,
-                         help='Limit to the given bands')
-    parser.add_argument('--use_reserved', default=True,
+                         help='Limit stars to the given bands')
+    # parser.add_argument('--use_reserved', default=True,
+    #                     action='store_const', const=True,
+    #                     help='just use the objects with the RESERVED flag')
+    # parser.add_argument('--frac', default=1, type=float,
+    #                     help='Choose a random fraction of the input stars')
+    # parser.add_argument('--mod', default=False,
+    #                     action='store_const', const=True,
+    #                     help='If true it substracts the mean to each field before calculate correlations')
+    # parser.add_argument('--obs', default=False,
+    #                     action='store_const', const=True,
+    #                     help='Use e_obs instead of e_piff to calculate modified rho stats')
+    # parser.add_argument('--bin_config', default=None,
+    #                     help='bin_config file for running rhos')
+    parser.add_argument('--save_rho_output', default=True,
                         action='store_const', const=True,
-                        help='just use the objects with the RESERVED flag')
-    parser.add_argument('--frac', default=1, type=float,
-                        help='Choose a random fraction of the input stars')
-    parser.add_argument('--mod', default=False,
-                        action='store_const', const=True,
-                        help='If true it substracts the mean to each field before calculate correlations')
-    parser.add_argument('--obs', default=False,
-                        action='store_const', const=True,
-                        help='Use e_obs instead of e_piff to calculate modified rho stats')
-    parser.add_argument('--bin_config', default=None,
-                        help='bin_config file for running rhos')
-    parser.add_argument('--save_rho_output', default=False,
-                        action='store_const', const=True,
-                        help='whehther or not to save rho-stats output')
-    parser.add_argument('--outpath', default='/home/dfa/sobreira/alsina/Y3_shearcat_tests/alpha-beta-eta-test/measured_correlations/',
-                        help='location of the output of the files')
-    parser.add_argument('--filename', default='RHOS.fits',
-                        help='name of the filename')
+                        help='whether or not to save rho-stats output')
+    parser.add_argument('--workdir', default='.',
+                        help='head directory of the output dir. Files will be saved in workdir/tag.')
+    parser.add_argument('--tag', default='.',
+                        help='name for the run. Files will be saved in workdir/tag and tag will be used in stat output filenames.')
+    parser.add_argument('--filename', default=None,
+                        help='Filename for the RHOS_*.fits file. [default: RHOS_{tag}_{suffix}.fits]')
     parser.add_argument('--patch_centers',
                         default='/global/cfs/cdirs/des/y6-shear-catalogs/patches-centers-altrem-npatch200-seed8888.fits',
                         help='Full Path to the patch center file') 
     parser.add_argument('--parallel', default=False,
                         action='store_const', const=True,
-                        help='whehther or not to run treecorr in parallel')
+                        help='whether or not to run treecorr in parallel')
     parser.add_argument('--low_mem', default=False,
                         action='store_const', const=True,
-                        help='whehther or not to run treecorr in low memory mode')
-    
-    
+                        help='whether or not to run treecorr in low memory mode')
+    parser.add_argument('--suffix', default='test', type=str,
+                        help='string added to output filename')
+    parser.add_argument('--color_bin', nargs='+', default=None, type=float,
+                        help='min and max color for filtering stars')
+    parser.add_argument('--color', default=None, type=str,
+                        help='GI_COLOR or IZ_COLOR')
+    parser.add_argument('--flag_col', default=None, type=str,
+                        help='flag column name in catalog') 
+    parser.add_argument('--w_col', default=None, type=str,
+                        help='weights column name in catalog') 
+    parser.add_argument('--mask', default=None, type=str,
+                        help='full path to healsparse map to apply') 
     args = parser.parse_args()
 
     return args
@@ -60,24 +70,62 @@ def main():
     args = parse_args()
 
     #Make directory where the ouput data will be
-    outpath = os.path.expanduser(args.outpath)
+    outpath = os.path.join(args.workdir, args.tag)
     try:
         if not os.path.exists(outpath):
             os.makedirs(outpath)
     except OSError:
         if not os.path.exists(outpath): raise
-        
+
+    # Write text file logging what command line args were used
+    log_fn = os.path.join(outpath, 'args_%s_%s.log'%(args.tag, args.suffix))
+    print('Writing argument log file:', log_fn)
+    arg_dict = vars(args)
+    with open(log_fn, 'w') as f:
+        for arg in arg_dict:
+            f.write('%s: %s\n'%(str(arg), str(arg_dict[arg])))
 
     #STATISTIC USING ONLY RESERVED STARS
-    keys = ['RA', 'DEC', 'G1_MODEL', 'G2_MODEL', 
-            'DELTA_G1', 'DELTA_G2', 'G1_X_DELTAT', 
-            'G2_X_DELTAT']
+    keys = ['RA', 'DEC', 'BAND', 'G1_MODEL', 'G2_MODEL',
+            'DELTA_G1', 'DELTA_G2', 'G1_X_DELTAT',
+            'G2_X_DELTAT', 'GI_COLOR', 'IZ_COLOR']
+
+    print('Loading star catalog:', args.piff_cat)
+    if args.w_col is not None:
+        keys.append(args.w_col)
+    if args.flag_col is not None:
+        keys.append(args.flag_col)
     data_stars = read_data_y6(args.piff_cat, keys)
-    print("Objects",  len(data_stars))
+
+    if args.mask is not None:
+        import healsparse
+        #'/global/cfs/cdirs/des/y6-shear-catalogs/y6-combined-hleda-gaiafull-des-stars-hsmap16384-nomdet-v3.fits'
+        hmap = healsparse.HealSparseMap.read(args.mask)
+        in_footprint = hmap.get_values_pos(
+            data_stars["RA"], data_stars["DEC"], valid_mask=True
+        )
+        data_stars = data_stars[in_footprint]
+
+    if args.flag_col is not None:
+        data_stars = data_stars[data_stars[args.flag_col] == 0]
+
+    if not args.bands == 'riz':
+        data_stars = data_stars[np.isin(data_stars['BAND'], list(args.bands))]
+
+    if args.color_bin is not None:
+        data_stars = data_stars[(data_stars[args.color] >= args.color_bin[0]) &
+                                (data_stars[args.color] < args.color_bin[1])]
+
+    print("# of objects:",  len(data_stars))
+
     # data = data[data['mag']<20]
     # print("Objects with magnitude <20",  len(data))
 
-    rho1, rho2, rho3, rho4, rho5, rho0 = measure_rho_y6(data_stars, patch_centers=args.patch_centers, subtract_mean=False, var_method='bootstrap', parallel=args.parallel, low_mem=args.low_mem, save=args.save_rho_output, output_dir=outpath, version='full')
+    rho1, rho2, rho3, rho4, rho5, rho0 = measure_rho_y6(
+        data_stars, patch_centers=args.patch_centers, weight_col=args.w_col, subtract_mean=False, var_method='bootstrap',
+        parallel=args.parallel, low_mem=args.low_mem, save=args.save_rho_output, output_dir=outpath,
+        version='%s_%s'%(args.tag, args.suffix)
+    )
 
     rho0parr = rho0.xip; rho1parr = rho1.xip; rho2parr = rho2.xip
     rho3parr = rho3.xip; rho4parr = rho4.xip; rho5parr = rho5.xip
@@ -87,7 +135,8 @@ def main():
     rhos = [rho0parr, rho0marr, rho1parr, rho1marr, rho2parr,
             rho2marr, rho3parr, rho3marr, rho4parr, rho4marr,
             rho5parr, rho5marr]
-    rhos_names = ['RHO0P', 'RHO0M', 'RHO1P', 'RHO1M', 'RHO2P','RHO2M', 'RHO3P', 'RHO3M', 'RHO4P', 'RHO4M', 'RHO5P', 'RHO5M']
+    rhos_names = ['RHO0P', 'RHO0M', 'RHO1P', 'RHO1M', 'RHO2P','RHO2M',
+                  'RHO3P', 'RHO3M', 'RHO4P', 'RHO4M', 'RHO5P', 'RHO5M']
 
     
     names=['BIN1', 'BIN2','ANGBIN', 'VALUE', 'ANG']
@@ -182,8 +231,11 @@ def main():
 #         hdul.writeto(filename , overwrite=True)
 #         print("Printed", filename )
 #     else:
-    filename = os.path.join(outpath, args.filename)
-    hdul.writeto(filename, overwrite=True)
+    if args.filename is not None:
+        filename = args.filename
+    else:
+        filename = "RHOS_%s_%s.fits"%(args.tag, args.suffix)
+    hdul.writeto(os.path.join(outpath, filename), overwrite=True)
     print("Printed", filename )
 
 if __name__ == "__main__":
