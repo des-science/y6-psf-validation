@@ -15,7 +15,7 @@ def parse_args():
                      'residuals, e*deltaT values, weights)')
     )
     parser.add_argument('--piff_dir',
-                        default='/pscratch/sd/s/schutt20/y6a2_piff_testing/catalogs/',
+                        default='/pscratch/sd/s/schutt20/y6a2_piff_testing/catalogs',
                         help='Where is the Piff catalog'
     )
     parser.add_argument('--piff_fn',
@@ -23,7 +23,7 @@ def parse_args():
                         help="Filename for Piff catalog (.fits)"
     )
     parser.add_argument('--piff_mask',
-                        default='y6a2_piff_v3_HOMs_v1_mdet_inmask+coadd_riz_mask.npy',
+                        default='y6a2_piff_v3_HOMs_v1_hsmask-v4_in-coadd-v5b_riz_mask.npy',
                         help="Mask for the Piff catalog (.npy)"
     )
     parser.add_argument('--w_dir',
@@ -31,7 +31,7 @@ def parse_args():
                         help='Where is weights dictionary'
     )
     parser.add_argument('--w_fn',
-                        default='y6a2_piff_v3_HOMs_v1_weights_v4.4.pkl',
+                        default='y6a2_piff_v3_HOMs_v1_hsmask-v4_mdet-v5b_riz_weights-4.5.pkl',
                         help="Filename for weights dictionary (.pkl)"
     )
     parser.add_argument('--w_colname',
@@ -42,7 +42,7 @@ def parse_args():
                         help='Where to save the catalog if not --piff_dir.'
     )
     parser.add_argument('--out_fn',
-                        default='y6a2_piff_v3_HOMs_v1_hsmask-v3_mdet-v5b_w-v4.4_riz_rhotau_input_v2',
+                        default='y6a2_piff_v3_HOMs_v1_hsmask-v4_mdet-v5b_w-v4.5_riz_rhotau-input',
                         help="Filename for output catalog. Don't include file extension."
     )
     parser.add_argument('--test',
@@ -105,6 +105,7 @@ def load_catalog(cat_dir, cat_fn, mask_fn, test=False):
         psf = fitsio.read(os.path.join(cat_dir, cat_fn),
                           columns=start_cols)
         mask = np.load(os.path.join(cat_dir, mask_fn))
+    print('Done. Applying mask.')
     psf = psf[mask]
     print('Nstars:', len(psf))
 
