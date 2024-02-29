@@ -165,6 +165,25 @@ def apply_healsparse_mask(cat, hsmask):
     
     return in_footprint
 
+def make_good_expnum_mask(cat_arr, exp_arr):
+    """Make exposure mask from either good (expnum, ccdnum) array."""
+
+    from astropy import table
+    cols = ['EXPNUM', 'CCDNUM']
+
+    # using astropy Table to prevent big/little-endedness errors
+    cat_tab = table.Table(cat_arr)
+    print(cat_tab)
+    exp_tab = table.Table(exp_arr)
+
+    cat_tab['IDX'] = range(len(cat_tab))
+    join_tab = table.join(cat_tab, exp_tab, keys=cols, join_type='inner')
+    cut_idx = join_tab['IDX']
+    cut_mask = np.isin(cat_tab['IDX'], cut_idx)
+    print(sum(cut_mask), len(cut_idx))
+
+    return cut_mask, cut_idx
+
 def cut_exp_catalog(cat_fits, exp_npy_file, outfile, write_indices=True):
 
     from astropy import table
