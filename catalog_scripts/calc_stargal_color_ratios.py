@@ -124,7 +124,7 @@ def calc_rel_band_weights(dat, sheartype):
     """Calculate relative SNR of galaxy sample between bands.
     Approximated using metadetect/BFD flux measurements."""
     snr_totflux = []
-    for band in 'griz':
+    for band in 'riz':
         print(band)
         if sheartype == 'mdet':
             snr_bandflux = (np.sum(np.array(dat['pgauss_band_flux_%s'%band]))
@@ -174,7 +174,7 @@ def build_weight_dict(piffcat, dat, args):
     star_hists['gal_gi'] = gal_gi_hist
     star_hists['gal_iz'] = gal_iz_hist
     #calc weights in gri
-    for band in 'gri':
+    for band in 'ri':
         bandstars = piffcat[piffcat['BAND'] == band]
         print(band, len(bandstars), bandstars)
         star_hists[band] = bin_stars_by_color(bandstars, gibins, color='gi')
@@ -217,7 +217,7 @@ def main():
         dat = f.get('/mdet/noshear')
     elif args.sheartype == 'bfd':
         args.piffcat = 'y6a2_piff_v3_HOMs_BFD_v1_collated.fits'
-        args.piffmask = 'y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_griz_mask.npy'
+        args.piffmask = 'y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_riz_mask.npy'
         args.galcat = '/global/cfs/cdirs/des/y6-shear-catalogs/BFD_v2/BFD_v2_6_22_23_blinded.fits'
         print('Loading BFD catalog:', args.galcat)
         f = fitsio.FITS(args.galcat)
