@@ -1,4 +1,10 @@
 import os
+import sys; sys.path.append('../src')
+import numpy as np
+from read_cats import read_data_y6
+from runcorr import measure_rho_y6, measure_all_rhos
+from astropy.io import fits
+import treecorr
 
 def parse_args():
     import argparse
@@ -7,7 +13,7 @@ def parse_args():
     parser.add_argument('--piff_cat',
                         default=('/global/cfs/cdirs/des/schutt20/catalogs/'
                                  'y6a2_piff_v3_HOMs_v1_hsmask-v3_mdet-v5b_w-v2_riz_rhotau_input.fits'),
-                        help='Full Path to the Only stars Piff catalog')
+                        help='Full Path to the rhotau-input Piff catalog')
     parser.add_argument('--exps_file', default=None,
                         help='list of exposures (in lieu of separate exps)')
     parser.add_argument('--bands', default='riz', type=str,
@@ -25,6 +31,9 @@ def parse_args():
     #                     help='Use e_obs instead of e_piff to calculate modified rho stats')
     # parser.add_argument('--bin_config', default=None,
     #                     help='bin_config file for running rhos')
+    parser.add_argument('--extended_binning', default=False,
+                        action='store_const', const=True,
+                        help="whether or not to calculate over the 0.25'-1000' bins")
     parser.add_argument('--save_rho_output', default=True,
                         action='store_const', const=True,
                         help='whether or not to save rho-stats output')
@@ -44,7 +53,7 @@ def parse_args():
                         action='store_const', const=True,
                         help='whether or not to run treecorr in low memory mode')
     parser.add_argument('--suffix', default='test', type=str,
-                        help='string added to output filename')
+                        help='string added to output filename (e.g. v1)')
     parser.add_argument('--color_bin', nargs='+', default=None, type=float,
                         help='min and max color for filtering stars')
     parser.add_argument('--color', default=None, type=str,
@@ -54,78 +63,64 @@ def parse_args():
     parser.add_argument('--w_col', default=None, type=str,
                         help='weights column name in catalog') 
     parser.add_argument('--mask', default=None, type=str,
-                        help='full path to healsparse map to apply') 
+                        help='full path to healsparse map to apply')
+    parser.add_argument('--order', default='both', type=str,
+                        help="Second or fourth order? (`second`, `fourth` or `both`) [default: `both`]")
+    parser.add_argument('--var_method', default='bootstrap', type=str,
+                        help="What method to use to estimate the covariance matrix. [default: 'bootstrap']")
     args = parser.parse_args()
 
     return args
-    
-def main():
-    import sys; sys.path.append('../src')
-    import numpy as np
-    from read_cats import read_data, toList, read_data_y6
-    from runcorr import measure_rho_y6
-    from astropy.io import fits
-    import treecorr
-    
-    args = parse_args()
 
-    #Make directory where the ouput data will be
-    outpath = os.path.join(args.workdir, args.tag)
-    try:
-        if not os.path.exists(outpath):
-            os.makedirs(outpath)
-    except OSError:
-        if not os.path.exists(outpath): raise
+def load_rho_files(filedir, filestem, do_rho0=True, extended_binning=False):
+    """Load the saved treecorr GGCorrelation object files for the rho stats.
+    """
+    pairs = [
+        ('qcat', 'qcat'),
+        ('ecat', 'qcat'),
+        ('wcat', 'wcat'),
+        ('qcat', 'wcat'),
+        ('ecat', 'wcat')
+    ]
+    if do_rho0:
+        pairs.insert(0, ('ecat', 'ecat'))
 
-    # Write text file logging what command line args were used
-    log_fn = os.path.join(outpath, 'args_%s_%s.log'%(args.tag, args.suffix))
-    print('Writing argument log file:', log_fn)
-    arg_dict = vars(args)
-    with open(log_fn, 'w') as f:
-        for arg in arg_dict:
-            f.write('%s: %s\n'%(str(arg), str(arg_dict[arg])))
+    rhos = []
 
-    #STATISTIC USING ONLY RESERVED STARS
-    keys = ['RA', 'DEC', 'BAND', 'G1_MODEL', 'G2_MODEL',
-            'DELTA_G1', 'DELTA_G2', 'G1_X_DELTAT',
-            'G2_X_DELTAT', 'GI_COLOR', 'IZ_COLOR']
-
-    print('Loading star catalog:', args.piff_cat)
-    if args.w_col is not None:
-        keys.append(args.w_col)
-    if args.flag_col is not None:
-        keys.append(args.flag_col)
-    data_stars = read_data_y6(args.piff_cat, keys)
-
-    if args.mask is not None:
-        import healsparse
-        #'/global/cfs/cdirs/des/y6-shear-catalogs/y6-combined-hleda-gaiafull-des-stars-hsmap16384-nomdet-v3.fits'
-        hmap = healsparse.HealSparseMap.read(args.mask)
-        in_footprint = hmap.get_values_pos(
-            data_stars["RA"], data_stars["DEC"], valid_mask=True
+    if extended_binning:
+        bin_config = dict(
+            sep_units = 'arcmin',
+            bin_slop = 0.1,
+            min_sep = 0.25,
+            max_sep = 995.,
+            nbins = 37, # for extended binning
+            var_method = 'bootstrap',
+            output_dots = False
         )
-        data_stars = data_stars[in_footprint]
 
-    if args.flag_col is not None:
-        data_stars = data_stars[data_stars[args.flag_col] == 0]
+    else: 
+        bin_config = dict(
+            sep_units = 'arcmin',
+            bin_slop = 0.1,
+            min_sep = 2.5,
+            max_sep = 250.,
+            bin_size = 0.2, # for original 2.5-250' binning
+            var_method = 'bootstrap',
+            output_dots = False
+        )
 
-    if not args.bands == 'riz':
-        data_stars = data_stars[np.isin(data_stars['BAND'], list(args.bands))]
 
-    if args.color_bin is not None:
-        data_stars = data_stars[(data_stars[args.color] >= args.color_bin[0]) &
-                                (data_stars[args.color] < args.color_bin[1])]
+    for pair in pairs:
+        gg = treecorr.GGCorrelation(bin_config, verbose=2)
+        filename = os.path.join(filedir, f"{pair[0]}_{pair[1]}_stats_{filestem}.fits")
+        gg.read(filename)
+        rhos.append(gg)
 
-    print("# of objects:",  len(data_stars))
+    return rhos
 
-    # data = data[data['mag']<20]
-    # print("Objects with magnitude <20",  len(data))
-
-    rho1, rho2, rho3, rho4, rho5, rho0 = measure_rho_y6(
-        data_stars, patch_centers=args.patch_centers, weight_col=args.w_col, subtract_mean=False, var_method='bootstrap',
-        parallel=args.parallel, low_mem=args.low_mem, save=args.save_rho_output, output_dir=outpath,
-        version='%s_%s'%(args.tag, args.suffix)
-    )
+def make_concat_rhos_file(rho0, rho1, rho2, rho3, rho4, rho5, workdir, suffix, tag, filename=None):
+    """Build and write the concatenated FITS file for plotting the rho stats.
+    """
 
     rho0parr = rho0.xip; rho1parr = rho1.xip; rho2parr = rho2.xip
     rho3parr = rho3.xip; rho4parr = rho4.xip; rho5parr = rho5.xip
@@ -231,12 +226,106 @@ def main():
 #         hdul.writeto(filename , overwrite=True)
 #         print("Printed", filename )
 #     else:
-    if args.filename is not None:
-        filename = args.filename
-    else:
-        filename = "RHOS_%s_%s.fits"%(args.tag, args.suffix)
-    hdul.writeto(os.path.join(outpath, filename), overwrite=True)
+    if filename is None:
+        filename = "RHOS_%s_%s.fits"%(tag, suffix)
+
+    hdul.writeto(os.path.join(workdir, filename), overwrite=True)
     print("Printed", filename )
+
+
+
+def main():
+
+    args = parse_args()
+
+    #Make directory where the ouput data will be
+    outpath = os.path.join(args.workdir, args.tag)
+    try:
+        if not os.path.exists(outpath):
+            os.makedirs(outpath)
+    except OSError:
+        if not os.path.exists(outpath): raise
+
+    # Write text file logging what command line args were used
+    log_fn = os.path.join(outpath, 'args_%s_%s.log'%(args.tag, args.suffix))
+    print('Writing argument log file:', log_fn)
+    arg_dict = vars(args)
+    with open(log_fn, 'w') as f:
+        for arg in arg_dict:
+            f.write('%s: %s\n'%(str(arg), str(arg_dict[arg])))
+
+    if False:
+        #STATISTIC USING ONLY RESERVED STARS
+        keys = ['RA', 'DEC', 'BAND', 'G1_MODEL', 'G2_MODEL',
+                'DELTA_G1', 'DELTA_G2', 'G1_X_DELTAT',
+                'G2_X_DELTAT', 'GI_COLOR', 'IZ_COLOR']
+
+        print('Loading star catalog:', args.piff_cat)
+        if args.w_col is not None:
+            keys.append(args.w_col)
+        if args.flag_col is not None:
+            keys.append(args.flag_col)
+        data_stars = read_data_y6(args.piff_cat, keys)
+
+        if args.mask is not None:
+            import healsparse
+            #'/global/cfs/cdirs/des/y6-shear-catalogs/y6-combined-hleda-gaiafull-des-stars-hsmap16384-nomdet-v3.fits'
+            hmap = healsparse.HealSparseMap.read(args.mask)
+            in_footprint = hmap.get_values_pos(
+                data_stars["RA"], data_stars["DEC"], valid_mask=True
+            )
+            data_stars = data_stars[in_footprint]
+
+        if args.flag_col is not None:
+            data_stars = data_stars[data_stars[args.flag_col] == 0]
+
+        if not args.bands == 'riz':
+            data_stars = data_stars[np.isin(data_stars['BAND'], list(args.bands))]
+
+        if args.color_bin is not None:
+            data_stars = data_stars[(data_stars[args.color] >= args.color_bin[0]) &
+                                    (data_stars[args.color] < args.color_bin[1])]
+
+        print("# of objects:",  len(data_stars))
+
+        # data = data[data['mag']<20]
+        # print("Objects with magnitude <20",  len(data))
+
+        rho1, rho2, rho3, rho4, rho5, rho0 = measure_rho_y6(
+            data_stars,
+            patch_centers=args.patch_centers,
+            weight_col=args.w_col,
+            extended_binning=args.extended_binning,
+            subtract_mean=False,
+            var_method=args.var_method,
+            parallel=args.parallel,
+            low_mem=args.low_mem,
+            save=args.save_rho_output,
+            output_dir=outpath,
+            version=f'{args.tag}_{args.suffix}'
+        )
+
+        make_concat_rhos_file(rho0, rho1, rho2, rho3, rho4, rho5,
+            args.suffix, args.tag, args.filename)
+
+    if True:
+        _ = measure_all_rhos(
+            args.piff_cat,
+            order=args.order,
+            patch_centers=args.patch_centers,
+            min_sep=0.5,
+            max_sep=250.,
+            extended_binning=args.extended_binning,
+            subtract_mean=False,
+            low_mem=args.low_mem,
+            parallel=args.parallel,
+            var_method=args.var_method,
+            w_col=args.w_col,
+            flag_col=args.flag_col,
+            save=args.save_rho_output,
+            output_dir=outpath,
+            version=f'{args.tag}_{args.suffix}'
+        )
 
 if __name__ == "__main__":
     main()
