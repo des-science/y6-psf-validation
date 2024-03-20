@@ -2,6 +2,7 @@ import os
 import argparse
 import numpy as np
 import fitsio
+from toFocal import toFocalArcmin
 
 def parse_args():
     parser = argparse.ArgumentParser(
@@ -22,11 +23,12 @@ def parse_args():
     parser.add_argument('--plot_type',
         type=str,
         help=("How the profiles are split (band or color). Options are:"
-              " ['color_bandsplit', 'mag_bandsplit', 'sb_bandsplit', 'gisplit']")
+              " ['color_bandsplit', 'mag_bandsplit', 'sb_bandsplit', 'gisplit', 'fp_radius']")
     )
     parser.add_argument('--bands',
-        default=['griz'],
-        type=list,
+        default='griz',
+        type=str,
+        nargs='+',
         help=('Cut catalog to stars in this band. Must be a list!'
               ' Ignores for residuals split by band (we want griz all the time).')
     )
@@ -58,10 +60,11 @@ def parse_args():
     )
     parser.add_argument('--residuals',
         default=['dT2frac', 'de21', 'de22', 'dT4frac', 'de41', 'de42'],
-        type=list,
+        type=str,
+        nargs='+',
         help="Which residuals to calculate. default: ['dT2frac', 'de21', 'de22', 'dT4frac', 'de41', 'de42']"
     )
-    
+
     args = parser.parse_args()
 
     return args
@@ -71,15 +74,20 @@ def load_cat(cat_fn, cat_mask):
     bfd_fits = fitsio.FITS(cat_fn)
     good_griz_stars = np.load(cat_mask)
 
-    cols = ['BAND',
-            'T_DATA', 'T_MODEL', 
-            'G1_DATA', 'G1_MODEL',
-            'G2_DATA', 'G2_MODEL',
-            'T4_DATA', 'T4_MODEL', 
-            'G41_DATA', 'G41_MODEL',
-            'G42_DATA', 'G42_MODEL',
-            'GI_COLOR', 'IZ_COLOR', 'FLAG_COLOR', 
-            'G_MAG', 'R_MAG', 'I_MAG', 'Z_MAG']
+    cols = [
+        'CCDNUM',
+        'X',
+        'Y',
+        'BAND',
+        'T_DATA', 'T_MODEL', 
+        'G1_DATA', 'G1_MODEL',
+        'G2_DATA', 'G2_MODEL',
+        'T4_DATA', 'T4_MODEL', 
+        'G41_DATA', 'G41_MODEL',
+        'G42_DATA', 'G42_MODEL',
+        'GI_COLOR', 'IZ_COLOR', 'FLAG_COLOR', 
+        'G_MAG', 'R_MAG', 'I_MAG', 'Z_MAG'
+    ]
 
     stars = bfd_fits[1][cols][np.where(good_griz_stars == 1)]
     
@@ -286,7 +294,7 @@ def res_vs_mag_gisplits(args):
     data = load_cat(args.piffcat, args.piffmask)
     mags = get_star_gold_mags(data)
     color_bins, cat_masks = compute_color_quant_masks(data['GI_COLOR'])
-    
+
     # loop over band combos
     for bands in args.bands:
         print('------------------------------------')
@@ -318,6 +326,48 @@ def res_vs_mag_gisplits(args):
                 # save profile!
                 save_profile(filename, x_bins, binned_data, binned_data_err, no_in_bin)
 
+def res_vs_fp_radius(args):
+    """Calculates residuals vs the focal plane radial position, split into color bins.
+    This will only be useful for size residuals; shape residuals will have an azimuthal dependence.
+    """
+    rad_range= f'vs_rad{int(args.xmin)}-{int(args.xmax)}'
+
+    data = load_cat(args.piffcat, args.piffmask)
+   # loop over bands
+    for bands in args.bands:
+        print('------------------------------------')
+        print(bands)
+        bmask = np.isin(data['BAND'], list(bands))
+        band_data = data[bmask]
+        uu, vv = toFocalArcmin(band_data['CCDNUM'], band_data['X'], band_data['Y'])
+
+        r = np.sqrt(uu**2 + vv**2)
+        
+        color_bins, cat_masks = compute_color_quant_masks(band_data['GI_COLOR'])
+        # loop over color splits
+        for j, mask in enumerate(cat_masks):
+            loedge = '{0:3.1f}'.format(color_bins[j][0])
+            hiedge = '{0:3.1f}'.format(color_bins[j][1])
+            print(f'Total in color split ({loedge}, {hiedge}):', np.sum(mask))
+            # check mask
+            print('(color) mask (len, sum):', len(mask), np.sum(mask))
+ 
+            # order: dtfrac, de1, de2, dt4frac, de41, de42
+            print('band_data[mask]:', band_data[mask])
+            for restype in args.residuals:
+                print(restype)
+                residuals = compute_residuals(band_data[mask], restype)
+                print('residuals.shape:', residuals.shape)
+                filename = os.path.join(args.outdir,
+                    f'{restype}_{rad_range}_{bands}_gi{loedge}-{hiedge}_{args.version}.npy')
+                print(os.path.basename(filename))
+
+                x_bins, binned_data, binned_data_err, no_in_bin = make_profile(r[mask],
+                    residuals, xmin=args.xmin, xmax=args.xmax, nbins=args.nbins)
+                print(binned_data)
+                # save profile!
+                save_profile(filename, x_bins, binned_data, binned_data_err, no_in_bin)
+
 def main():
 
     args = parse_args()
@@ -333,6 +383,8 @@ def main():
         res_vs_sb_bandsplits(args)
     elif args.plot_type == 'gisplit':
         res_vs_mag_gisplits(args)
+    elif args.plot_type == 'fp_radius':
+        res_vs_fp_radius(args)
 
     
 if __name__ == '__main__':
