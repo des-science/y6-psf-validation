@@ -88,21 +88,24 @@ def _shift_outlier_gals(colorcat, bins, color):
     return colorcat
 
 def bin_gals_by_color(dat, bins, color, shift_outliers, sheartype):
-    w = _get_shear_weights(dat, sheartype)
 
     if sheartype == 'mdet':
         colorcat = -2.5*np.log10(np.array(dat['pgauss_band_flux_%s'%color[0]])
                              / np.array(dat['pgauss_band_flux_%s'%color[1]]))
     elif sheartype == 'bfd':
+        # cut nan magnitudes
+        dat = dat[~np.isnan(dat['mag_auto_g'])]
+        dat = dat[~np.isnan(dat['mag_auto_i'])]
+        dat = dat[~np.isnan(dat['mag_auto_z'])]
         colorcat = dat['mag_auto_%s'%color[0]] - dat['mag_auto_%s'%color[1]]
-
-    # cut extreme outliers
+    # cut extreme color outliers
     if color == 'gi':
         lims = [-0.5, 4.]
     elif color == 'iz':
         lims = [-1., 1.5]
     mask = (colorcat > lims[0]) & (colorcat < lims[1])
     colorcat = colorcat[mask]
+    w = _get_shear_weights(dat, sheartype)
     w = w[mask]
 
     if shift_outliers:
@@ -123,8 +126,13 @@ def bin_stars_by_color(bandstars, bins, color='gi'):
 def calc_rel_band_weights(dat, sheartype):
     """Calculate relative SNR of galaxy sample between bands.
     Approximated using metadetect/BFD flux measurements."""
+
+    if sheartype == 'mdet':
+        bands = 'riz'
+    elif sheartype == 'bfd':
+        bands = 'griz'
     snr_totflux = []
-    for band in 'riz':
+    for band in bands:
         print(band)
         if sheartype == 'mdet':
             snr_bandflux = (np.sum(np.array(dat['pgauss_band_flux_%s'%band]))
@@ -154,6 +162,9 @@ def write_log(args):
             f.write('%s: %s\n'%(str(arg), str(arg_dict[arg])))
 
 def build_weight_dict(piffcat, dat, args):
+    """Build the dictionary of weights information. Includes the binned galaxy
+    and stellar color distributions in g-i and i-z, 
+    """
     # hardcoded for now
     gibins = np.linspace(-0.01, 3.51, 36) # offset to avoid default color (1.3) falling on bin edge
     izbins = np.linspace(-0.01, 0.71, 36) # offset to avoid default color (0.34) falling on bin edge
@@ -163,8 +174,8 @@ def build_weight_dict(piffcat, dat, args):
     gal_iz_hist = bin_gals_by_color(dat, izbins, color='iz', shift_outliers=args.shift_outliers,
                                     sheartype=args.sheartype)
 
-    r2z_snr_ratio, i2z_snr_ratio, _ = calc_rel_band_weights(dat, sheartype=args.sheartype)
-    print(r2z_snr_ratio, i2z_snr_ratio)
+    rel_snr_ratios = calc_rel_band_weights(dat, sheartype=args.sheartype)
+    print(rel_snr_ratios)
 
     # build dictionary of weighting info
     print('Building dictionary of weighting info')
@@ -173,25 +184,44 @@ def build_weight_dict(piffcat, dat, args):
     star_hists['iz_bins'] = izbins
     star_hists['gal_gi'] = gal_gi_hist
     star_hists['gal_iz'] = gal_iz_hist
-    #calc weights in gri
-    for band in 'ri':
+
+    #calc weights in (g)riz
+    if len(rel_snr_ratios) == 3:
+        bands = 'riz'
+    elif len(rel_snr_ratios) == 4:
+        bands = 'griz'
+    for i, band in enumerate(bands):
         bandstars = piffcat[piffcat['BAND'] == band]
         print(band, len(bandstars), bandstars)
-        star_hists[band] = bin_stars_by_color(bandstars, gibins, color='gi')
-        # also divide by stellar fraction to get relative weighting correct
-        star_hists['gal/%s'%band] = gal_gi_hist / star_hists[band] / (len(bandstars) / len(piffcat))
+        if band == 'z':
+            bins = izbins
+            color = 'iz'
+            gal_hist = gal_iz_hist
+        else:
+            bins = gibins
+            color = 'gi'
+            gal_hist = gal_gi_hist
+        star_hists[band] = bin_stars_by_color(bandstars, bins, color=color)
 
-    # multiply by relative band SNR weighting
-    star_hists['w*gal/r'] = r2z_snr_ratio * star_hists['gal/r']
-    star_hists['w*gal/i'] = i2z_snr_ratio * star_hists['gal/i']
-    #calc weights in z
-    band = 'z'
-    bandstars = piffcat[piffcat['BAND'] == band]
-    print(band, len(bandstars), bandstars)
-    star_hists[band] = bin_stars_by_color(bandstars, izbins, color='iz')
-    # also divide by stellar fraction to get relative weighting correct
-    star_hists['gal/%s'%band] = gal_iz_hist / star_hists[band] / (len(bandstars) / len(piffcat))
-    star_hists['w*gal/z'] = star_hists['gal/z'] #z is ref band
+        # calc the weights per color bin for stars by dividing gal color distribution by the 
+        # stellar color distribution. Also divide by stellar fraction to 
+        # get relative weighting correct
+        star_hists['gal/%s'%band] = gal_hist / star_hists[band] / (len(bandstars) / len(piffcat))
+
+        # multiply by relative band SNR weighting (1 for z-band)
+        star_hists['w*gal/%s'%band] = rel_snr_ratios[i] * star_hists['gal/%s'%band]
+
+#     # multiply by relative band SNR weighting
+#     star_hists['w*gal/r'] = r2z_snr_ratio * star_hists['gal/r']
+#     star_hists['w*gal/i'] = i2z_snr_ratio * star_hists['gal/i']
+#     #calc weights in z
+#     band = 'z'
+#     bandstars = piffcat[piffcat['BAND'] == band]
+#     print(band, len(bandstars), bandstars)
+#     star_hists[band] = bin_stars_by_color(bandstars, izbins, color='iz')
+#     # also divide by stellar fraction to get relative weighting correct
+#     star_hists['gal/%s'%band] = gal_iz_hist / star_hists[band] / (len(bandstars) / len(piffcat))
+#     star_hists['w*gal/z'] = star_hists['gal/z'] #z is ref band
     print(star_hists)
     
     return star_hists
@@ -202,6 +232,39 @@ def save_dict(star_hists, args):
     print('Saving weights dict:', outfile)
     with open(outfile, 'wb') as f:
         pickle.dump(star_hists, f)
+
+def make_bfd_cat(bfd_file):
+    """Builds a recarr BFD catalog from the .npy file
+    """
+    bfd_dict = np.load(bfd_file, allow_pickle=True).item()
+
+    dt = [
+        ('Mf_g', np.float32),
+        ('Mf_r', np.float32),
+        ('Mf_i', np.float32),
+        ('Mf_z', np.float32),
+        ('cov_Mf_g', np.float32),
+        ('cov_Mf_r', np.float32),
+        ('cov_Mf_i', np.float32),
+        ('cov_Mf_z', np.float32),
+        ('mag_auto_g', np.float32),
+        ('mag_auto_r', np.float32),
+        ('mag_auto_i', np.float32),
+        ('mag_auto_z', np.float32)
+    ]
+         
+    bfd_arr = np.array(
+        np.concatenate(
+            [bfd_dict['Mf_per_band'],
+             bfd_dict['cov_Mf_per_band'],
+             bfd_dict['magnitudes_per_band']],
+            axis=-1
+        )
+    )
+    
+    bfd_arr.dtype = dt
+
+    return bfd_arr
 
 def main():
     args = parse_args()
@@ -217,13 +280,16 @@ def main():
         dat = f.get('/mdet/noshear')
     elif args.sheartype == 'bfd':
         args.piffcat = 'y6a2_piff_v3_HOMs_BFD_v1_collated.fits'
-        args.piffmask = 'y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_riz_mask.npy'
-        args.galcat = '/global/cfs/cdirs/des/y6-shear-catalogs/BFD_v2/BFD_v2_6_22_23_blinded.fits'
+        args.piffmask = 'y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_griz_mask.npy'
+        # args.galcat = '/global/cfs/cdirs/des/y6-shear-catalogs/BFD_v2/BFD_v2_6_22_23_blinded.fits'
+        args.galcat = '/global/cfs/cdirs/des/mgatti/BFD_targets_newrun/extra_files/Theo_catalog.npy'
         print('Loading BFD catalog:', args.galcat)
-        f = fitsio.FITS(args.galcat)
-        dat = f[1]['mag_auto_g','mag_auto_r','mag_auto_i','mag_auto_z',
-                   'Mf_g', 'Mf_r', 'Mf_i', 'Mf_z',
-                   'cov_Mf_g', 'cov_Mf_r', 'cov_Mf_i', 'cov_Mf_z'][:]
+        # f = fitsio.FITS(args.galcat)
+        # dat = f[1]['mag_auto_g','mag_auto_r','mag_auto_i','mag_auto_z',
+        #            'Mf_g', 'Mf_r', 'Mf_i', 'Mf_z',
+        #            'cov_Mf_g', 'cov_Mf_r', 'cov_Mf_i', 'cov_Mf_z'][:]
+        dat = make_bfd_cat(args.galcat)
+        print('Done.')
     else:
         raise ValueError('Invalid shear type specified:', args.sheartype)
 

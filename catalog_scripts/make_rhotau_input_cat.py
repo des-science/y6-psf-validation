@@ -85,7 +85,7 @@ def _open_weights_file(w_fn):
     gibins = wdict['gi_bins']
     izbins = wdict['iz_bins']
     band_weights = {}
-    for band in 'riz':
+    for band in 'griz':
         band_weights[band] = wdict['w*gal/%s'%band]
 
     return gibins, izbins, band_weights
@@ -98,8 +98,8 @@ def load_catalog(cat_dir, cat_fn, mask_fn, test=False):
     if test:
         psf = fitsio.read(os.path.join(cat_dir, cat_fn),
                           columns=start_cols,
-                          rows=list(range(100)))
-        mask = np.load(os.path.join(cat_dir, mask_fn))[:100]
+                          rows=list(range(1000)))
+        mask = np.load(os.path.join(cat_dir, mask_fn))[:1000]
 
     else:
         psf = fitsio.read(os.path.join(cat_dir, cat_fn),
@@ -118,7 +118,7 @@ def assign_all_weights(w_fn, data):
     w = -1. * np.ones(data.shape)
     sct = 0
     ct = 0
-    for band in 'riz':
+    for band in 'griz':
         bandmask = data['BAND'] == band
         if band == 'z':
             color = 'IZ_COLOR'
