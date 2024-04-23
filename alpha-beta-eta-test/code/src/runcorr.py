@@ -114,7 +114,7 @@ def measure_rho_y6(data, patch_centers=None, weight_col=None, min_sep=0.5, max_s
     for (cat1, cat2) in pairs:
         print('Doing correlation of %s vs %s'%(cat1.name, cat2.name))
 
-        rho = treecorr.GGCorrelation(bin_config, verbose=3)
+        rho = treecorr.GGCorrelation(bin_config, verbose=2)
 
         if cat1 is cat2:
             rho.process(cat1, low_mem=low_mem, comm=comm)
@@ -151,6 +151,8 @@ def measure_all_rhos(
     var_method='bootstrap',
     w_col=None,
     flag_col=None,
+    flag_eval=None,
+    extra_cols=None,
     save=True,
     output_dir=None,
     version=None
@@ -159,7 +161,6 @@ def measure_all_rhos(
     This assumes the mask, band, and exposure/ccd cuts have already been applied
     to the catalog (i.e. a `rhotau-input` catalog).
     """
-
     if parallel:
         from mpi4py import MPI
         comm = MPI.COMM_WORLD
@@ -182,7 +183,9 @@ def measure_all_rhos(
         g2_col='G2_MODEL',
         w_col=w_col,
         flag_col=flag_col,
-        patch_centers = patch_centers
+        flag_eval=flag_eval,
+        extra_cols=extra_cols,
+        patch_centers = patch_centers,
     )
 
     q2config = dict(
@@ -194,6 +197,8 @@ def measure_all_rhos(
         g2_col='DELTA_G2',
         w_col=w_col,
         flag_col=flag_col,
+        flag_eval=flag_eval,
+        extra_cols=extra_cols,
         patch_centers = patch_centers
     )
 
@@ -206,6 +211,8 @@ def measure_all_rhos(
         g2_col='G2_X_DELTAT',
         w_col=w_col,
         flag_col=flag_col,
+        flag_eval=flag_eval,
+        extra_cols=extra_cols,
         patch_centers = patch_centers
     )
 
@@ -218,6 +225,8 @@ def measure_all_rhos(
         g2_col='G42_MODEL',
         w_col=w_col,
         flag_col=flag_col,
+        flag_eval=flag_eval,
+        extra_cols=extra_cols,
         patch_centers = patch_centers
     )
 
@@ -230,6 +239,8 @@ def measure_all_rhos(
         g2_col='DELTA_G42',
         w_col=w_col,
         flag_col=flag_col,
+        flag_eval=flag_eval,
+        extra_cols=extra_cols,
         patch_centers = patch_centers
     )
 
@@ -242,6 +253,8 @@ def measure_all_rhos(
         g2_col='G2_X_DELTAT4',
         w_col=w_col,
         flag_col=flag_col,
+        flag_eval=flag_eval,
+        extra_cols=extra_cols,
         patch_centers = patch_centers
     )
 
@@ -254,6 +267,8 @@ def measure_all_rhos(
         g2_col='G42_X_DELTAT',
         w_col=w_col,
         flag_col=flag_col,
+        flag_eval=flag_eval,
+        extra_cols=extra_cols,
         patch_centers = patch_centers
     )
 
@@ -266,6 +281,8 @@ def measure_all_rhos(
         g2_col='G42_X_DELTAT4',
         w_col=w_col,
         flag_col=flag_col,
+        flag_eval=flag_eval,
+        extra_cols=extra_cols,
         patch_centers = patch_centers
     )
 
@@ -278,7 +295,7 @@ def measure_all_rhos(
     w24cat = treecorr.Catalog(star_data_file, w24config)
     w42cat = treecorr.Catalog(star_data_file, w42config)
     w44cat = treecorr.Catalog(star_data_file, w44config)
-
+    print('Catalog non-zero weight Nobj:', e2cat.nobj)
     e2cat.name = 'e2cat'
     q2cat.name = 'q2cat'
     w22cat.name = 'w22cat'
@@ -345,7 +362,7 @@ def measure_all_rhos(
             if j >= i:
                 print('Doing correlation of %s, %s'%(cat1.name, cat2.name))
 
-                rho = treecorr.GGCorrelation(bin_config, verbose=3)
+                rho = treecorr.GGCorrelation(bin_config, verbose=1)
 
                 if cat1 is cat2:
                     rho.process(cat1, low_mem=low_mem, comm=comm)
@@ -367,7 +384,7 @@ def measure_all_rhos(
                             rho.write(stats_fn, write_patch_results=True)
                     # results.append(rho)
 
-    return results
+    # return results
 
 
 def measure_tau_y6(star_data_file, gal_data, patch_centers=None, min_sep=0.5, max_sep=250,
@@ -631,7 +648,7 @@ def measure_tau_y3(data_stars, data_galaxies, bin_config, prefix='piff', mod=Tru
                           (egal_cat, wcat) ]:
         print('Doing correlation of %s vs %s'%(cat1.name, cat2.name))
 
-        rho = treecorr.GGCorrelation(bin_config, verbose=3)
+        rho = treecorr.GGCorrelation(bin_config, verbose=2)
 
         if cat1 is cat2:
             rho.process(cat1)
@@ -673,7 +690,7 @@ def measure_xi_y3(data_galaxies, bin_config, mod=True):
     for (cat1, cat2) in [(egal_cat, egal_cat)]:
         print('Doing correlation of %s vs %s'%(cat1.name, cat2.name))
 
-        rho = treecorr.GGCorrelation(bin_config, verbose=3)
+        rho = treecorr.GGCorrelation(bin_config, verbose=2)
 
         if cat1 is cat2:
             rho.process(cat1)
@@ -715,7 +732,7 @@ def measure_npairs_y3(data_stars, data_galaxies, bin_config, prefix='piff', mod=
     for (cat1, cat2) in [(egal_cat, ecat)]:
         print('Doing correlation of %s vs %s'%(cat1.name, cat2.name))
 
-        rho = treecorr.GGCorrelation(bin_config, verbose=3)
+        rho = treecorr.GGCorrelation(bin_config, verbose=2)
 
         if cat1 is cat2:
             rho.process(cat1)

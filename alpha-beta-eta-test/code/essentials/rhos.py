@@ -5,6 +5,7 @@ from read_cats import read_data_y6
 from runcorr import measure_rho_y6, measure_all_rhos
 from astropy.io import fits
 import treecorr
+import fitsio
 
 def parse_args():
     import argparse
@@ -309,7 +310,15 @@ def main():
             args.suffix, args.tag, args.filename)
 
     if True:
-        _ = measure_all_rhos(
+#        if args.bands is not None:
+#            print('Limiting catalog to bands:', args.bands)
+#            band_col = fitsio.read(args.piff_cat, columns=['BAND'])
+#            band_flag = ~np.isin(band_col['BAND'], list(args.bands))
+#            print(sum(~band_flag))
+#        else:
+#            band_flag = None
+
+        measure_all_rhos(
             args.piff_cat,
             order=args.order,
             patch_centers=args.patch_centers,
@@ -322,6 +331,8 @@ def main():
             var_method=args.var_method,
             w_col=args.w_col,
             flag_col=args.flag_col,
+            flag_eval=f"~np.isin(BAND, list('{args.bands}'))",
+            extra_cols=['BAND'],
             save=args.save_rho_output,
             output_dir=outpath,
             version=f'{args.tag}_{args.suffix}'
