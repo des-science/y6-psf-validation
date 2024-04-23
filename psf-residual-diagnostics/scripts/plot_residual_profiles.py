@@ -11,7 +11,7 @@ def parse_args():
     )
     parser.add_argument('--plot_type',
         type=str,
-        help="Options are ['color_bandsplit', 'mag_bandsplit', 'gisplit', 'sb_bandsplit']."
+        help="Options are ['color_bandsplit', 'mag_bandsplit', 'mag_colorsplit', 'sb_bandsplit', 'dcr']."
     )
     
     args = parser.parse_args()
@@ -38,7 +38,7 @@ def plot_profile(x_bins, bin_shape, bin_shape_err, no_in_bin, ax, ymin=0., ymax=
     ax.set_ylim(ymin, ymax)
     if plt_zero_line:
         ax.axhline(0, color='k', ls=':', alpha=0.5)
-    if min_xused != None:
+    if min_xused is not None:
         ax.fill( [ymin,ymin,min_xused,min_xused], [-1,1,1,-1], fill=True, color='Grey',alpha=0.1)
     # if profcolor is not None:
     profile = ax.errorbar(x_bins, bin_shape, yerr=bin_shape_err, fmt='o-',
@@ -59,28 +59,32 @@ def plot_griz_split_vs_color():
     data_version = 1
 
     # SET PLOTTING SETTINGS HERE
-    plot_version = 2
-    order = 2
+    plot_version = 3
+    order = 4
 
     if order == 2:
         shape_strings = ['dT2frac', 'de21', 'de22']
         ylabel_list = [
             r'$\delta T^{(2)}/T^{(2)}$',
-            r'$\delta e^{(2)}_1$',
-            r'$\delta e^{(2)}_2$'
+            r'$\delta e^{(2)}_1\times 10^4$',
+            r'$\delta e^{(2)}_2\times 10^4$'
         ]
         ymin_list=np.array([-0.015, -0.0006, -0.0006])
         ymax_list = -ymin_list
+        e_yticks = [-0.0004, 0.0,  0.0004]
+        e_yticklabels = [r'$-4.0$', r'0.0',  r'$4.0$']
     elif order == 4:
         shape_strings = ['dT4frac', 'de41', 'de42']
         ylabel_list = [
             r'$\delta T^{(4)}/T^{(4)}$',
-            r'$\delta e^{(4)}_1$',
-            r'$\delta e^{(4)}_2$'
+            r'$\delta e^{(4)}_1\times 10^4$',
+            r'$\delta e^{(4)}_2\times 10^4$'
         ]
-        ymin_list=np.array([-0.015, -0.00035, -0.00035])
+        ymin_list=np.array([-0.025, -0.00035, -0.00035])
         ymax_list = -ymin_list
-
+        e_yticks = [-0.00025, 0, 0.00025]
+        e_yticklabels = [r'$-2.5$', r'0.0', r'$2.5$']
+ 
     # col_list = ['k', 'b', 'orange', 'r']
     # col_list = ['k', "#c04b44", "#d28f42", "#3f5d9b"]
     col_list = ['#705171', '#38767F', '#cd6848', '#9D0000']
@@ -167,14 +171,19 @@ def plot_griz_split_vs_color():
             )
     
             axs[-1, col].set(xlabel=xlabel, xlim=(-x_buffer, cmax+x_buffer), ylim=(0, 0.03), ylabel='Number\ndensity', yticks=[0, 0.02])
+ 
+            axs[-1, col].set_ylabel('Number\ndensity', labelpad=12.)
             axs[-1, col].grid(False)
 
             if row != 0:
                 axs[row, col].legend([], frameon=False)
+            if (row == 1) or (row == 2):
+                axs[row, col].set(yticks=e_yticks, yticklabels=e_yticklabels)
 
             if col > 0:
                 axs[row, col].set_ylabel(None)
                 axs[-1, col].set_ylabel(None)
+
         if row < 3:
             for col in range(2):
                 axs[row, col].set(xlabel=None, xticklabels=[])
@@ -253,7 +262,7 @@ def plot_combined_band_vs_mag_color_split():
     data_version = 1
     
     # SET PLOTTING SETTINGS HERE
-    plot_version = 4
+    plot_version = 5
     order = 4
     bands_list = ['griz']
 
@@ -261,21 +270,25 @@ def plot_combined_band_vs_mag_color_split():
         shape_strings = ['dT2frac', 'de21', 'de22']
         ylabel_list = [
             r'$\delta T^{(2)}/T^{(2)}$',
-            r'$\delta e^{(2)}_1$',
-            r'$\delta e^{(2)}_2$'
+            r'$\delta e^{(2)}_1\times 10^4$',
+            r'$\delta e^{(2)}_2\times 10^4$'
         ]
         # ymin_list=np.array([-0.006, -0.00015, -0.00015])
         ymin_list=np.array([-0.025, -0.00055, -0.00055])
         ymax_list = -ymin_list
+        e_yticks = [-0.0004, 0., 0.0004]
+        e_yticklabels = [r'$-4.0$', r'0.0', r'$4.0$']
     elif order == 4:
         shape_strings = ['dT4frac', 'de41', 'de42']
         ylabel_list = [
             r'$\delta T^{(4)}/T^{(4)}$',
-            r'$\delta e^{(4)}_1$',
-            r'$\delta e^{(4)}_2$'
+            r'$\delta e^{(4)}_1\times 10^4$',
+            r'$\delta e^{(4)}_2\times 10^4$'
         ]
         ymin_list=np.array([-0.035, -0.00025, -0.00025])
         ymax_list = -ymin_list
+        e_yticks = [-0.0002, 0., 0.0002]
+        e_yticklabels = [r'$-2.0$', r'0.0', r'$2.0$']
 
     col_list = ['k', 'b', 'orange', 'r']
     col_list = ['k', "#3f5d9b", "#d28f42", "#c04b44"]
@@ -350,6 +363,8 @@ def plot_combined_band_vs_mag_color_split():
                         color=col_list[j],
                         alpha=0.5
                     )
+        if (row == 1) or (row == 2):
+             axs[row].set(yticks=e_yticks, yticklabels=e_yticklabels)
 
         if row != 0:
             axs[row].legend([], frameon=False)
@@ -358,6 +373,7 @@ def plot_combined_band_vs_mag_color_split():
             axs[row].axhline(0, color='k', ls='-', lw=1., alpha=0.5)
     
     axs[-1].set(xlabel='Magnitude', xlim=(xmin-0.25, xmax+0.25), ylim=(0, 0.045), ylabel='Number\ndensity', yticks=[0, 0.02, 0.04])
+    axs[-1].set_ylabel('Number\ndensity', labelpad=12.)
     axs[-1].grid(False)
     plt.subplots_adjust(wspace=0.05, hspace=0.1)
                 # if col > 0:
@@ -374,34 +390,38 @@ def plot_griz_split_vs_mag():
     fig, axs = plt.subplots(4,1, figsize=(8,10), sharey='row', gridspec_kw={'height_ratios': [1,1,1,0.5]})
 
     xmin=16
-    xmax=22
+    xmax=23
 
     mag_range = f'vs_mag{xmin}-{xmax}'
     data_version = 1
     
     # SET PLOTTING SETTINGS HERE
-    plot_version = 3
-    order = 4
+    plot_version = 6
+    order = 2
 
     if order == 2:
         shape_strings = ['dT2frac', 'de21', 'de22']
         ylabel_list = [
             r'$\delta T^{(2)}/T^{(2)}$',
-            r'$\delta e^{(2)}_1$',
-            r'$\delta e^{(2)}_2$'
+            r'$\delta e^{(2)}_1\times 10^4$',
+            r'$\delta e^{(2)}_2\times 10^4$'
         ]
-        ymin_list=np.array([-0.006, -0.00035, -0.00035])
+        ymin_list=np.array([-0.015, -0.00035, -0.00035])
         ymax_list = -ymin_list
+        e_yticks = [-0.00025, 0., 0.00025]
+        e_yticklabels = [r'$-2.5$', 0.0, r'$2.5$']
     elif order == 4:
         shape_strings = ['dT4frac', 'de41', 'de42']
         ylabel_list = [
             r'$\delta T^{(4)}/T^{(4)}$',
-            r'$\delta e^{(4)}_1$',
-            r'$\delta e^{(4)}_2$'
+            r'$\delta e^{(4)}_1\times 10^4$',
+            r'$\delta e^{(4)}_2\times 10^4$'
         ]
-        ymin_list=np.array([-0.015, -0.00035, -0.00035])
+        ymin_list=np.array([-0.025, -0.00035, -0.00035])
         ymax_list = -ymin_list
-
+        e_yticks = [-0.00025, 0, 0.00025]
+        e_yticklabels = [r'$-2.5$', 0.0, r'$2.5$']
+ 
     col_list = ['k', 'b', 'orange', 'r']
     col_list = ['k', "#c04b44", "#d28f42", "#3f5d9b"]
     col_list = ['#705171', '#38767F', '#cd6848', '#9D0000']
@@ -464,7 +484,9 @@ def plot_griz_split_vs_mag():
                         xytext=(-10, 5),
                         fontsize=18
                     )
-                
+                if (row == 1) or (row == 2):
+                    axs[row].set(yticks=e_yticks, yticklabels=e_yticklabels)
+
                 # plot histogram
                 bin_width = bin_data[0][1] - bin_data[0][0]
                 bins = bin_data[0] + bin_width/2
@@ -504,7 +526,8 @@ def plot_griz_split_vs_mag():
         # if col > 0:
         #     axs[row, col].set_ylabel(None)
     
-    axs[-1].set(xlabel='Magnitude', xlim=(xmin-0.25, xmax+0.25), ylim=(0, 0.03), ylabel='Number\ndensity')
+    axs[-1].set(xlabel='Magnitude', xlim=(xmin-0.25, xmax+0.25), ylim=(0, 0.035), ylabel='Number\ndensity', yticks=[0.01, 0.03])
+    axs[-1].set_ylabel('Number\ndensity', labelpad=12.)
     axs[-1].grid(False)
     plt.subplots_adjust(wspace=0.05, hspace=0.1)
 
@@ -659,11 +682,164 @@ def plot_griz_split_vs_sb():
     outfn = os.path.join(plotdir, f'{shape}_{mag_range}_{bands}_bandsplit_{plot_version}.pdf')
     plt.savefig(outfn, bbox_inches='tight')
 
+ 
+def plot_dcr():
+    """Plot delta_e1 and delta_e2 vs DCR_1 and DCR_2 respectively.
+    """
+
+    datadir = '/pscratch/sd/s/schutt20/y6-psf-validation/psf-residual-diagnostics/output/y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_griz/profiles'
+
+    # fig, axs = plt.subplots(3,1, figsize=(8,8), sharey='row')
+    fig, axs = plt.subplots(2,1, figsize=(8,6))
+
+    xmin=-0.8
+    xmax=0.8
+    dcr_range_list = [f'vs_dcr1{xmin}-{xmax}', f'vs_dcr2{xmin}-{xmax}']
+
+    data_version = 1
+
+    # SET PLOTTING SETTINGS HERE
+    plot_version = 3
+    order = 2
+    band = 'g'
+
+    if band == 'g':
+        color_bins = [(0., 3.5), (0., 0.6), (0.6, 2.2), (2.2, 3.5)]
+    elif band == 'r':
+        color_bins = [(0., 3.5), (0., 0.8), (0.8, 2.5), (2.5, 3.5)]
+    elif band == 'i':
+        color_bins = [(0., 3.5), (0., 1.4), (1.4, 2.7), (2.7, 3.5)]
+    elif band == 'z':
+        color_bins = [(0., 3.5), (0., 1.6), (1.6, 2.7), (2.7, 3.5)]
+
+    xlabel_list = [r'DCR$_1$', r'DCR$_2$']
+    if order == 2:
+        shape_strings = ['de21', 'de22']
+        if band == 'g':
+            ylabel_list = [
+                r'$\delta e^{(2)}_1 \times 10^3$',
+                r'$\delta e^{(2)}_2 \times 10^3$'
+            ]
+            ymin_list=np.array([-0.0015, -0.0015]) # for g-band
+            e_yticks = [-0.001, 0, 0.001]
+            e_yticklabels = [r'$-1.0$', 0.0, r'$1.0$']
+ 
+        else:
+            ylabel_list = [
+                r'$\delta e^{(2)}_1 \times 10^4$',
+                r'$\delta e^{(2)}_2 \times 10^4$'
+            ]
+            ymin_list=np.array([-0.00015, -0.00015])
+            e_yticks = [-0.0001, 0, 0.0001]
+            e_yticklabels = [r'$-1.0$', 0.0, r'$1.0$']
+        ymax_list = -ymin_list
+    elif order == 4:
+        shape_strings = ['de41', 'de42']
+        ylabel_list = [
+            r'$\delta e^{(4)}_1 \times 10^4$',
+            r'$\delta e^{(4)}_2 \times 10^4$'
+        ]
+        ymin_list=np.array([-0.0004, -0.0004])
+        ymax_list = -ymin_list
+        e_yticks = [-0.00025, 0, 0.00025]
+        e_yticklabels = [r'$-2.5$', 0.0, r'$2.5$']
+ 
+    col_list = ['k', "#3f5d9b", "#d28f42", "#c04b44"]
+    col_shape = ['o', 's', 'o', 'd']
+    mark_size = [7, 7, 7, 8]
+    # mark_size = [5,5,5,6]
+
+    # load profiles and plot
+    for row, (dcr_range, shape, xlabel) in enumerate(zip(dcr_range_list, shape_strings, xlabel_list)):
+        for j, mask in enumerate(color_bins):
+            # per band (column)
+            loedge = '{0:3.1f}'.format(color_bins[j][0])
+            hiedge = '{0:3.1f}'.format(color_bins[j][1])
+
+            print(loedge, hiedge)
+
+            filename = os.path.join(datadir, f'{shape}_{dcr_range}_{band}_gi{loedge}-{hiedge}_{data_version}.npy')
+            bin_data = read_profile(filename)
+
+            profile_kwargs = {
+                'color': col_list[j],
+                'marker': col_shape[j],
+                # 'markerfacecolor': 'w',
+                'label':r'$%s < g-i < %s$'%(loedge, hiedge),
+                'ls': '',
+                'markersize': mark_size[j],
+                'markeredgewidth': 0,
+                'elinewidth': 1,
+                'alpha': 0.7
+            }
+            if j == 0:
+                profile_kwargs['markerfacecolor'] = profile_kwargs['color']
+                profile_kwargs['zorder'] = 30
+                profile_kwargs['alpha'] = 1
+
+            legend_kwargs = dict(
+                ncol=2,
+                loc='center',
+                bbox_to_anchor=(0.5, 1.3),
+                borderaxespad=0.,
+                frameon=False, 
+                framealpha=1.,
+                fancybox=False,
+                columnspacing=1.,
+                handletextpad=0.4,
+                title=r'\textbf{\textit{%s}-band}'%band,
+                title_fontsize=24
+            )
+
+            plot_profile(*bin_data, axs[row], ymin=ymin_list[row], ymax=ymax_list[row],
+                ylabel=ylabel_list[row], plt_zero_line=False, legend_kwargs=legend_kwargs, **profile_kwargs)
+
+            axs[row].grid(False)
+            axs[row].set_xlim((-0.8, 0.6))
+            axs[row].set(yticks=e_yticks, yticklabels=e_yticklabels)
+            # plt.subplots_adjust(wspace=0.05, hspace=0.1)
+            
+            # plot histogram
+#             bin_width = bin_data[0][1] - bin_data[0][0]
+#             bins = bin_data[0] + bin_width/2
+#             print(bins)
+#             bins = np.concatenate([[bins[0] - bin_width], bins, [bins[-1] + bin_width]])
+#             print(bins, len(bins))
+#             print(bin_data[-1], len(bin_data[-1]))
+#             if j > 0: # don't need histogram of total sample
+#                 axs[-1].step(
+#                     bins,
+#                     # np.concatenate([(bin_data[-1] / np.sum(bin_data[-1])), [0]]),
+#                     np.concatenate([[0], (bin_data[-1] / np.sum(bin_data[-1])), [0]]), # normalizes between bands
+#                     where='pre',
+#                     color=col_list[j],
+#                     alpha=0.5
+#                 )
+        axs[row].set_xlabel(xlabel)
+        axs[row].axhline(0, color='k', ls='-', lw=1., alpha=0.5)
+
+    # axs[0].set_xlim(xmin, 0.6) #dcr_1 has smaller range
+    axs[1].legend([], frameon=False)
+
+
+    # axs[-1].set(xlabel=xlabel, xlim=(xmin-0.2, xmax+0.2),
+   #      ylim=(0, 0.045), ylabel='Number\ndensity', yticks=[0, 0.02, 0.04]
+    # )
+    # axs[-1].grid(False)
+    plt.subplots_adjust(hspace=0.4)
+                # if col > 0:
+                #     axs[row, col].set_ylabel(None)
+    plotdir = ('/pscratch/sd/s/schutt20/y6-psf-validation/psf-residual-diagnostics/output/'
+               'y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_griz/profile_plots')
+    outfn = os.path.join(plotdir, f'{shape}_{dcr_range}_{band}_gi-splits_{plot_version}.pdf')
+    plt.savefig(outfn, bbox_inches='tight')
+
+
 def main():
 
     args = parse_args()
 
-    if args.plot_type == 'gisplit':
+    if args.plot_type == 'mag_colorsplit':
         plot_combined_band_vs_mag_color_split()
     elif args.plot_type == 'color_bandsplit':
         plot_griz_split_vs_color()
@@ -671,6 +847,8 @@ def main():
         plot_griz_split_vs_mag()
     elif args.plot_type == 'sb_bandsplit':
         plot_griz_split_vs_sb()
+    elif args.plot_type == 'dcr':
+        plot_dcr()
     
 if __name__ == '__main__':        
     main()

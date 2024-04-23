@@ -1,8 +1,15 @@
 import os
+import time
 import argparse
 import numpy as np
 import fitsio
+from tqdm import tqdm
 from toFocal import toFocalArcmin
+
+import astropy.units as units
+from astropy.time import Time
+from astropy.coordinates import EarthLocation
+import coord
 
 def parse_args():
     parser = argparse.ArgumentParser(
@@ -23,7 +30,7 @@ def parse_args():
     parser.add_argument('--plot_type',
         type=str,
         help=("How the profiles are split (band or color). Options are:"
-              " ['color_bandsplit', 'mag_bandsplit', 'sb_bandsplit', 'gisplit', 'fp_radius']")
+              " ['color_bandsplit', 'mag_bandsplit', 'sb_bandsplit', 'gisplit', 'fp_radius', 'dcr']")
     )
     parser.add_argument('--bands',
         default='griz',
@@ -76,6 +83,10 @@ def load_cat(cat_fn, cat_mask):
 
     cols = [
         'CCDNUM',
+        'EXPNUM',
+        'MJD_OBS',
+        'RA',
+        'DEC',
         'X',
         'Y',
         'BAND',
@@ -99,8 +110,8 @@ def load_cat(cat_fn, cat_mask):
 
 def make_profile(bin_data, shape_data, xmin=0., xmax=3.5, nbins=30):
     x_bins = np.linspace(xmin, xmax, nbins)
-    print('x_bins:', x_bins)
-    print('bin_data, shape_data:', bin_data, shape_data)
+    # print('x_bins:', x_bins)
+    # print('bin_data, shape_data:', bin_data, shape_data)
     index = np.digitize(bin_data, x_bins)
     no_in_bin = [len(shape_data[index == i]) for i in range(1, len(x_bins))]
     bin_shape = [shape_data[index == i].mean() for i in range(1, len(x_bins))]
@@ -285,6 +296,33 @@ def res_vs_mag_bandsplits(args):
             # save profile!
             save_profile(filename, x_bins, binned_data, binned_data_err, no_in_bin)
 
+def bin_in_color_splits(args, x_var, band_data, x_name, band):
+    x_range = f'vs_{x_name}{args.xmin}-{args.xmax}'
+
+    color_bins, cat_masks = compute_color_quant_masks(band_data['GI_COLOR'])
+    # loop over color splits
+    for j, mask in enumerate(cat_masks):
+        loedge = '{0:3.1f}'.format(color_bins[j][0])
+        hiedge = '{0:3.1f}'.format(color_bins[j][1])
+        print(f'Total in color split ({loedge}, {hiedge}):', np.sum(mask))
+        # check mask
+        print('(color) mask (len, sum):', len(mask), np.sum(mask))
+ 
+        # order: dtfrac, de1, de2, dt4frac, de41, de42
+        # print('band_data[mask]:', band_data[mask])
+        for restype in args.residuals:
+            print(restype)
+            residuals = compute_residuals(band_data[mask], restype)
+
+            filename = os.path.join(args.outdir,
+                f'{restype}_{x_range}_{band}_gi{loedge}-{hiedge}_{args.version}.npy')
+
+            x_bins, binned_data, binned_data_err, no_in_bin = make_profile(x_var[mask],
+                residuals, xmin=args.xmin, xmax=args.xmax, nbins=args.nbins)
+
+            # save profile!
+            save_profile(filename, x_bins, binned_data, binned_data_err, no_in_bin)
+
 def res_vs_mag_gisplits(args):
     """Calculate residuals vs magnitude with splits in g-i color.
     """
@@ -342,31 +380,96 @@ def res_vs_fp_radius(args):
         uu, vv = toFocalArcmin(band_data['CCDNUM'], band_data['X'], band_data['Y'])
 
         r = np.sqrt(uu**2 + vv**2)
-        
-        color_bins, cat_masks = compute_color_quant_masks(band_data['GI_COLOR'])
-        # loop over color splits
-        for j, mask in enumerate(cat_masks):
-            loedge = '{0:3.1f}'.format(color_bins[j][0])
-            hiedge = '{0:3.1f}'.format(color_bins[j][1])
-            print(f'Total in color split ({loedge}, {hiedge}):', np.sum(mask))
-            # check mask
-            print('(color) mask (len, sum):', len(mask), np.sum(mask))
- 
-            # order: dtfrac, de1, de2, dt4frac, de41, de42
-            print('band_data[mask]:', band_data[mask])
-            for restype in args.residuals:
-                print(restype)
-                residuals = compute_residuals(band_data[mask], restype)
-                print('residuals.shape:', residuals.shape)
-                filename = os.path.join(args.outdir,
-                    f'{restype}_{rad_range}_{bands}_gi{loedge}-{hiedge}_{args.version}.npy')
-                print(os.path.basename(filename))
 
-                x_bins, binned_data, binned_data_err, no_in_bin = make_profile(r[mask],
-                    residuals, xmin=args.xmin, xmax=args.xmax, nbins=args.nbins)
-                print(binned_data)
-                # save profile!
-                save_profile(filename, x_bins, binned_data, binned_data_err, no_in_bin)
+        bin_in_color_splits(args, r, band_data, 'rad')
+
+def compute_sidereal_time(mjd_cat):
+    """Compute the local sidereal time in degrees for a catalog of objects given their
+    observation MJD"""
+
+    print('Computing sidereal time.')
+    # CTIO location
+    lat = -30.1690
+    long = -70.8063
+    elev = 2200.0
+    
+    loc = EarthLocation(lat=lat*units.degree,
+                        lon=long*units.degree,
+                        height=elev*units.m)
+    t = Time(mjd_cat, format='mjd', location=loc)
+    lst = t.sidereal_time('apparent')
+    lst_arr = lst.to_value(units.degree)
+    
+    return lst_arr
+
+def compute_zenith_and_par_angles(lst, ra, dec):
+    """
+    Compute the zenith angle for a given ra/dec
+    Parameters
+    ----------
+    lst : `float`
+       Local sidereal time (degrees)
+    ra : `float`
+       RA in degrees
+    dec : `float`
+       Dec in degrees
+    Returns
+    -------
+    zenith_angle : `float`
+       Zenith angle in radians.
+    parallactic_angle : `float`, optional
+       Parallactic angle in radians.
+    """
+    lat = -30.1690
+    c_ra = ra*coord.degrees
+    c_dec = dec*coord.degrees
+    c_ha = (lst - ra)*coord.degrees
+    c_lat = lat*coord.degrees
+    c_zenith = coord.CelestialCoord(c_ha + c_ra, c_lat)
+    c_pointing = coord.CelestialCoord(c_ra, c_dec)
+    zenith_angle = c_pointing.distanceTo(c_zenith).rad
+
+    c_NCP = coord.CelestialCoord(0.0*coord.degrees, 90.0*coord.degrees)
+    parallactic_angle = c_pointing.angleBetween(c_NCP, c_zenith).rad
+
+    return zenith_angle, parallactic_angle
+
+def compute_dcr_angles(zenith, par_angle):
+    """Compute DCR_1 and DCR_2 for an array of given zenith and parallactic angles.
+    """
+    # dcr_dra = np.tan(zenith)*np.sin(par_angle)
+    # dcr_ddec = np.tan(zenith)*np.cos(par_angle)
+    dcr_e1 = (np.tan(zenith)**2.)*np.cos(2*par_angle)
+    dcr_e2 = (np.tan(zenith)**2.)*np.sin(2*par_angle)
+    
+    return dcr_e1, dcr_e2
+
+def res_vs_dcr(args):
+    """Calculate the shape residuals as a function of DCR angle in the usual
+    25-75 percentile color splits in griz bands separately.
+    """
+    data = load_cat(args.piffcat, args.piffmask)
+ 
+    for band in 'griz':
+        print('------------------------------------')
+        cat = data[data['BAND'] == band]
+        print(band, len(cat))
+        tstart = time.time()
+        lst_arr = compute_sidereal_time(cat['MJD_OBS'])
+        tend = time.time()
+        print(f'Took {(tend - tstart)/60.} min')
+        print('Computing zenith and parallactic angles.')
+
+        zenith = np.zeros(len(cat))
+        par_angle = np.zeros(len(cat))
+        for i, lst, ra, dec in tqdm(zip(range(len(cat)), lst_arr, cat['RA'], cat['DEC']), total=len(cat)):
+            # print(i, lst, ra, dec)
+            zenith[i], par_angle[i] = compute_zenith_and_par_angles(lst, ra, dec)
+
+        dcr_e1, dcr_e2 = compute_dcr_angles(zenith, par_angle)
+        
+        bin_in_color_splits(args, dcr_e1, cat, 'dcr1', band=band)
+        bin_in_color_splits(args, dcr_e2, cat, 'dcr2', band=band)
 
 def main():
 
@@ -385,7 +488,8 @@ def main():
         res_vs_mag_gisplits(args)
     elif args.plot_type == 'fp_radius':
         res_vs_fp_radius(args)
+    elif args.plot_type == 'dcr':
+        res_vs_dcr(args)
 
-    
 if __name__ == '__main__':
     main()

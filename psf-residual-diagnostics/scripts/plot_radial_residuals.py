@@ -13,6 +13,14 @@ def parse_args():
         type=str,
         help="plot file name including path."
     )
+    parser.add_argument('--band',
+        type=str,
+        help="Single band string (e.g. 'g' or 'r')."
+    )
+    parser.add_argument('--order',
+        type=int,
+        help="2 or 4 as an int"
+    )
     
     args = parser.parse_args()
 
@@ -47,7 +55,10 @@ def plot_bin_res(min_edge, max_edge, bins, bin_res, bin_res_err, lims=(-0.0075, 
     ax.set_ylim(lims)
     # ax.plot([min_edge,max_edge], [0,0], color='black')
     if year == 'Y3':
-        bars = ax.errorbar(bins[:-1], bin_res, yerr=bin_res_err, fmt='o', label=label, alpha=alph, c=color, markeredgewidth=0, marker=marker, markersize=markersize)
+        # make bin centers
+        bin_width = bins[1] - bins[0]
+        bin_centers = bins[:-1] + bin_width/2
+        bars = ax.errorbar(bin_centers, bin_res, yerr=bin_res_err, fmt='o', label=label, alpha=alph, c=color, markeredgewidth=0, marker=marker, markersize=markersize)
     
     else:
         bars = ax.errorbar(bins, bin_res, yerr=bin_res_err, fmt='o', label=label, alpha=alph, c=color, markeredgewidth=0, marker=marker, markersize=markersize)
@@ -111,11 +122,28 @@ def main():
 
     args = parse_args()
 
+    if args.band == 'g':
+        blue = 'gi0.0-0.6'
+        mid = 'gi0.6-2.2'
+        red = 'gi2.2-3.5'
+    elif args.band == 'r':
+        blue = 'gi0.0-0.8'
+        mid = 'gi0.8-2.5'
+        red = 'gi2.5-3.5'
+    elif args.band == 'i':
+        blue = 'gi0.0-1.4'
+        mid = 'gi1.4-2.7'
+        red = 'gi2.7-3.5'
+    elif args.band == 'z':
+        blue = 'gi0.0-1.6'
+        mid = 'gi1.6-2.7'
+        red = 'gi2.7-3.5'
+  
     y3_binned_list = load_profile('/pscratch/sd/s/schutt20/y6a2_piff_testing/notebooks_active/star_colors/psf-y3a1-v29_x_y6gold20_bin-res-v-fp-rad_3colsplit_g.npy')
 
-    y6_binned_g_1 = load_profile('/pscratch/sd/s/schutt20/y6-psf-validation/psf-residual-diagnostics/output/y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_griz/profiles/dT2frac_vs_rad0-65_g_gi0.0-0.6_v2.npy')
-    y6_binned_g_2 = load_profile('/pscratch/sd/s/schutt20/y6-psf-validation/psf-residual-diagnostics/output/y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_griz/profiles/dT2frac_vs_rad0-65_g_gi0.6-2.2_v2.npy')
-    y6_binned_g_3 = load_profile('/pscratch/sd/s/schutt20/y6-psf-validation/psf-residual-diagnostics/output/y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_griz/profiles/dT2frac_vs_rad0-65_g_gi2.2-3.5_v2.npy')
+    y6_binned_g_1 = load_profile(f'/pscratch/sd/s/schutt20/y6-psf-validation/psf-residual-diagnostics/output/y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_griz/profiles/dT{args.order}frac_vs_rad0-65_{args.band}_{blue}_v2.npy')
+    y6_binned_g_2 = load_profile(f'/pscratch/sd/s/schutt20/y6-psf-validation/psf-residual-diagnostics/output/y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_griz/profiles/dT{args.order}frac_vs_rad0-65_{args.band}_{mid}_v2.npy')
+    y6_binned_g_3 = load_profile(f'/pscratch/sd/s/schutt20/y6-psf-validation/psf-residual-diagnostics/output/y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_griz/profiles/dT{args.order}frac_vs_rad0-65_{args.band}_{red}_v2.npy')
     y6_binned_list = [y6_binned_g_1, y6_binned_g_2, y6_binned_g_3]
     plot_profile(y3_binned_list, y6_binned_list, args.outfile)
 
