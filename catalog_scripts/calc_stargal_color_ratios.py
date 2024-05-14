@@ -272,15 +272,17 @@ def main():
     # set args.piffcat/piffmask/galcat so they get saved in log file
     if args.sheartype == 'mdet':
         args.piffcat = 'y6a2_piff_v3_HOMs_v1_collated.fits'
-        args.piffmask = 'y6a2_piff_v3_HOMs_v1_mdet_inmask+coadd_riz_mask.npy'
-        args.galcat = ('/global/cfs/cdirs/des/y6-shear-catalogs/Y6A2_METADETECT_V5b/'
-                                 'metadetect_desdmv5a_cutsv5_patchesv5b.h5')
+        args.piffmask = 'y6a2_piff_v3_HOMs_mdet_foot+fg-131k-v2_goodexp_riz_mask.npy'
+#         args.galcat = ('/global/cfs/cdirs/des/y6-shear-catalogs/Y6A2_METADETECT_V5b/'
+#                                  'metadetect_desdmv5a_cutsv5_patchesv5b.h5')
+        args.galcat = ("/global/cfs/projectdirs/des/y6-shear-catalogs/Y6A2_METADETECT_V6/"
+            "metadetect_cutsv6_all_blinded.h5")
         print('Loading mdet catalog:', args.galcat)
         f = h5.File(args.galcat, 'r')
         dat = f.get('/mdet/noshear')
     elif args.sheartype == 'bfd':
         args.piffcat = 'y6a2_piff_v3_HOMs_BFD_v1_collated.fits'
-        args.piffmask = 'y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_griz_mask.npy'
+        args.piffmask = 'y6a2_piff_v3_HOMs_BFD_foot+fg-131k-v2_goodexp_griz_mask.npy'
         # args.galcat = '/global/cfs/cdirs/des/y6-shear-catalogs/BFD_v2/BFD_v2_6_22_23_blinded.fits'
         args.galcat = '/global/cfs/cdirs/des/mgatti/BFD_targets_newrun/extra_files/Theo_catalog.npy'
         print('Loading BFD catalog:', args.galcat)

@@ -85,14 +85,14 @@ def _open_weights_file(w_fn):
     gibins = wdict['gi_bins']
     izbins = wdict['iz_bins']
     band_weights = {}
-    for band in 'griz':
+    for band in 'riz':
         band_weights[band] = wdict['w*gal/%s'%band]
 
     return gibins, izbins, band_weights
 
 def load_catalog(cat_dir, cat_fn, mask_fn, test=False):
     print('Loading catalog.')
-    start_cols = ['RA', 'DEC', 'BAND', 'GI_COLOR', 'IZ_COLOR',
+    start_cols = ['RA', 'DEC', 'BAND', 'GI_COLOR', 'IZ_COLOR', 'GAIA_STAR', 'VHS_OBJ',
         'T_DATA', 'T_MODEL', 'G1_DATA', 'G1_MODEL', 'G2_DATA', 'G2_MODEL',
         'T4_DATA', 'T4_MODEL', 'G41_DATA', 'G41_MODEL', 'G42_DATA', 'G42_MODEL']
     if test:
@@ -118,7 +118,7 @@ def assign_all_weights(w_fn, data):
     w = -1. * np.ones(data.shape)
     sct = 0
     ct = 0
-    for band in 'griz':
+    for band in 'riz':
         bandmask = data['BAND'] == band
         if band == 'z':
             color = 'IZ_COLOR'
@@ -224,7 +224,7 @@ def main():
     piffcat = load_catalog(args.piff_dir, args.piff_fn, args.piff_mask, args.test)
 
     # split into general star data and columns that will need to be mean subtracted
-    star_data_cols = ['RA', 'DEC', 'BAND', 'GI_COLOR', 'IZ_COLOR']
+    star_data_cols = ['RA', 'DEC', 'BAND', 'GI_COLOR', 'IZ_COLOR', 'GAIA_STAR', 'VHS_OBJ']
     psf_data_cols = ['T_DATA', 'T_MODEL', 'G1_DATA', 'G1_MODEL',
                      'G2_DATA', 'G2_MODEL', 'T4_DATA', 'T4_MODEL',
                      'G41_DATA', 'G41_MODEL', 'G42_DATA', 'G42_MODEL']

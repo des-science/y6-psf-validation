@@ -103,6 +103,8 @@ def make_footprint_mask(args, cat):
     footprint_mask = hmap.get_values_pos(
         cat["RA"], cat["DEC"], valid_mask=True
     )
+    
+    # footprint_mask = np.load('/pscratch/sd/s/schutt20/y6a2_piff_testing/catalogs/y6a2_piff_v3_HOMs_mdet_v1_foot+fg-16k-v2_mask.npy')
     print('Stars in footprint:', np.sum(footprint_mask))
 
     return footprint_mask
@@ -128,7 +130,7 @@ def main():
         outpath = os.path.join(args.out_dir, args.out_fn)
     else:
         outpath = os.path.join(args.cat_dir, args.out_fn)
-    print("Writing mask to file: ', outpath")
+    print("Writing mask to file: ", outpath)
     np.save(outpath, full_mask)
 
 if __name__ == "__main__":

@@ -21,7 +21,7 @@ def loadColumn(catalog_fitstable, column):
 
     return cat
 
-def collateCatalog(file_stem,
+def collateCatalog(file_stem, max_rows,
                    fits_dir='/global/cscratch1/sd/schutt20/y6a2_piff_testing/catalogs/',
                    out_dir='/global/cscratch1/sd/schutt20/y6a2_piff_testing/catalogs/'):
     """
@@ -49,6 +49,8 @@ def collateCatalog(file_stem,
         else:
             fitsio.write(outfile, current_arr)
         print('Total cumulative entries: ', star_tot)
+        if star_tot > max_rows:
+            break
     print('Catalog creation complete.')
 
 
