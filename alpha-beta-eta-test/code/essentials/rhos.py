@@ -69,6 +69,12 @@ def parse_args():
                         help="Second or fourth order? (`second`, `fourth` or `both`) [default: `both`]")
     parser.add_argument('--var_method', default='bootstrap', type=str,
                         help="What method to use to estimate the covariance matrix. [default: 'bootstrap']")
+    parser.add_argument('--gaia',  default=False,
+                        action='store_const', const=True,
+                        help='Restrict to only Gaia stars')
+    parser.add_argument('--no_gaia',  default=False,
+                        action='store_const', const=True,
+                        help='Restrict to only stars with no Gaia match')
     args = parser.parse_args()
 
     return args
@@ -233,7 +239,34 @@ def make_concat_rhos_file(rho0, rho1, rho2, rho3, rho4, rho5, workdir, suffix, t
     hdul.writeto(os.path.join(workdir, filename), overwrite=True)
     print("Printed", filename )
 
+def build_flag_eval(args):
+    """build the eval string for flag_eval and the extra_cols list"""
 
+    flag_eval = ""
+    extra_cols = []
+    if args.bands != 'griz':
+        extra_cols.append('BAND')
+        flag_eval += f"(np.isin(BAND, list('{args.bands}')))"
+    if args.gaia:
+        extra_cols.append('GAIA_STAR')
+        flag_eval += " & (GAIA_STAR == 1)"
+    elif args.no_gaia:
+        extra_cols.append('GAIA_STAR')
+        flag_eval += " & (GAIA_STAR == 0)"
+    if args.color_bin is not None:
+        extra_cols.append(args.color)
+        flag_eval += (f" & ({args.color} >= {args.color_bin[0]})"
+                      f" & ({args.color} < {args.color_bin[1]})")
+    if flag_eval == "":
+        flag_eval = None
+        extra_cols = None
+    else: # treecorr default is to keep flag==0 rows
+        flag_eval = "~(" + flag_eval + ")"
+
+    print('flag_eval:', flag_eval)
+    print('extra_cols:', extra_cols)
+
+    return flag_eval, extra_cols
 
 def main():
 
@@ -331,8 +364,8 @@ def main():
             var_method=args.var_method,
             w_col=args.w_col,
             flag_col=args.flag_col,
-            flag_eval=f"~np.isin(BAND, list('{args.bands}'))",
-            extra_cols=['BAND'],
+            flag_eval=build_flag_eval(args)[0],
+            extra_cols=build_flag_eval(args)[1],
             save=args.save_rho_output,
             output_dir=outpath,
             version=f'{args.tag}_{args.suffix}'
