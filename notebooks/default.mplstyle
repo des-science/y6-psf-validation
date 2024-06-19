@@ -8,7 +8,8 @@ legend.fontsize : 18
 legend.title_fontsize : 18
 
 font.family : serif
-text.usetex : False
+text.usetex : True
+mathtext.fontset : cm
 
 xtick.labelsize : 18
 ytick.labelsize : 18
