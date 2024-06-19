@@ -22,8 +22,8 @@ def parse_args():
         help='Path to input Piff catalog.'
     )
     parser.add_argument('--piffmask',
-        default=('/global/cfs/cdirs/des/schutt20/catalogs/y6a2_piff/v3_HOM_bfd'
-                 '/y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_griz_mask.npy'),
+        default=('/pscratch/sd/s/schutt20/y6a2_piff_testing/catalogs'
+                 '/y6a2_piff_v3_HOMs_BFD_foot+fg-131k-v2_goodexp_griz_mask.npy'),
         type=str,
         help='Path to mask for input Piff catalog.'
     )
@@ -33,7 +33,7 @@ def parse_args():
               " ['color_bandsplit', 'mag_bandsplit', 'sb_bandsplit', 'gisplit', 'fp_radius', 'dcr']")
     )
     parser.add_argument('--bands',
-        default='griz',
+        default=['griz'],
         type=str,
         nargs='+',
         help=('Cut catalog to stars in this band. Must be a list!'
@@ -61,7 +61,7 @@ def parse_args():
     )
     parser.add_argument('--outdir',
         default=('/pscratch/sd/s/schutt20/y6-psf-validation/psf-residual-diagnostics/'
-                 'output/y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_griz/profiles/'),
+                 'output/y6a2_piff_v3_HOMs_BFD_foot+fg-131k-v2_goodexp_griz/profiles/'),
         type=str,
         help=('Directory to save output data.')
     )
@@ -296,9 +296,11 @@ def res_vs_mag_bandsplits(args):
             # save profile!
             save_profile(filename, x_bins, binned_data, binned_data_err, no_in_bin)
 
-def bin_in_color_splits(args, x_var, band_data, x_name, band):
+def bin_in_color_splits(args, x_var, band_data, x_name, band=None):
     x_range = f'vs_{x_name}{args.xmin}-{args.xmax}'
 
+    if band is None:
+        band = args.bands
     color_bins, cat_masks = compute_color_quant_masks(band_data['GI_COLOR'])
     # loop over color splits
     for j, mask in enumerate(cat_masks):
@@ -328,7 +330,9 @@ def res_vs_mag_gisplits(args):
     """
 
     mag_range = f'vs_mag{int(args.xmin)}-{int(args.xmax)}'
-    
+    print(args.bands)
+    for band in args.bands:
+        print(band)
     data = load_cat(args.piffcat, args.piffmask)
     mags = get_star_gold_mags(data)
     color_bins, cat_masks = compute_color_quant_masks(data['GI_COLOR'])
@@ -371,17 +375,16 @@ def res_vs_fp_radius(args):
     rad_range= f'vs_rad{int(args.xmin)}-{int(args.xmax)}'
 
     data = load_cat(args.piffcat, args.piffmask)
-   # loop over bands
-    for bands in args.bands:
+    for bands in args.bands: 
         print('------------------------------------')
         print(bands)
         bmask = np.isin(data['BAND'], list(bands))
-        band_data = data[bmask]
-        uu, vv = toFocalArcmin(band_data['CCDNUM'], band_data['X'], band_data['Y'])
-
+        data = data[bmask]
+        uu, vv = toFocalArcmin(data['CCDNUM'], data['X'], data['Y'])
+    
         r = np.sqrt(uu**2 + vv**2)
-
-        bin_in_color_splits(args, r, band_data, 'rad')
+    
+        bin_in_color_splits(args, r, data, 'rad', band=bands)
 
 def compute_sidereal_time(mjd_cat):
     """Compute the local sidereal time in degrees for a catalog of objects given their
@@ -474,6 +477,7 @@ def res_vs_dcr(args):
 def main():
 
     args = parse_args()
+    print(args.bands)
     
     if not os.path.exists(args.outdir):
         os.makedirs(args.outdir)

@@ -5,6 +5,8 @@ import matplotlib.pyplot as plt
 import matplotlib as mpl
 plt.style.use('./default.mplstyle')
 
+N_STARS = 109789926
+
 def parse_args():
     parser = argparse.ArgumentParser(
         description='Plot PSF diagnostics (T, e1, e2, residuals thereof) over the focal plane.'
@@ -50,16 +52,15 @@ def plot_profile(x_bins, bin_shape, bin_shape_err, no_in_bin, ax, ymin=0., ymax=
     
     return ax
 
-def plot_griz_split_vs_color():
-    datadir = '/pscratch/sd/s/schutt20/y6-psf-validation/psf-residual-diagnostics/output/y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_griz/profiles'
+def plot_griz_split_vs_color(datadir, plotdir):
 
     fig, axs = plt.subplots(4,2, figsize=(8,7),
         sharey='row', gridspec_kw={'height_ratios': [1,1,1,0.5]})
 
-    data_version = 1
+    data_version = 'v1'
 
     # SET PLOTTING SETTINGS HERE
-    plot_version = 3
+    plot_version = 'v1'
     order = 4
 
     if order == 2:
@@ -109,6 +110,7 @@ def plot_griz_split_vs_color():
                 x_buffer=0.2
 
             # load data
+            n_stars = 0
             color_range = f'vs_{color[:2].lower()}0-{cmax}'
             filename = os.path.join(datadir, f'{shape}_{color_range}_{band}_{data_version}.npy')
             bin_data = read_profile(filename)
@@ -132,8 +134,9 @@ def plot_griz_split_vs_color():
                 bbox_to_anchor=(0.5, 1.1),
                 borderaxespad=0.,
                 frameon=False, 
-                columnspacing=1.5,
-                handletextpad=0.
+                columnspacing=2.,
+                handletextpad=1.,
+                handlelength=0.
             )
 
             # plot profile
@@ -164,13 +167,13 @@ def plot_griz_split_vs_color():
             axs[-1, col].step(
                 bins,
                 # np.concatenate([(bin_data[-1] / np.sum(bin_data[-1])), [0]]),
-                np.concatenate([[0], (bin_data[-1] / 53705052), [0]]), # normalizes between bands
+                np.concatenate([[0], (bin_data[-1] / N_STARS), [-1]]), # normalizes between bands
                 where='pre',
                 color=col_list[j],
                 alpha=0.5
             )
     
-            axs[-1, col].set(xlabel=xlabel, xlim=(-x_buffer, cmax+x_buffer), ylim=(0, 0.03), ylabel='Number\ndensity', yticks=[0, 0.02])
+            axs[-1, col].set(xlabel=xlabel, xlim=(-x_buffer, cmax+x_buffer), ylim=(0, 0.025), ylabel='Number\ndensity', yticks=[0, 0.02])
  
             axs[-1, col].set_ylabel('Number\ndensity', labelpad=12.)
             axs[-1, col].grid(False)
@@ -191,8 +194,6 @@ def plot_griz_split_vs_color():
 
     plt.subplots_adjust(wspace=0.05, hspace=0.1)
 
-    plotdir = ('/pscratch/sd/s/schutt20/y6-psf-validation/psf-residual-diagnostics/output/'
-               'y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_griz/profile_plots')
     outfn = os.path.join(plotdir, f'{shape}_{color_range}_griz_bandsplit_{plot_version}.pdf')
     plt.savefig(outfn, bbox_inches='tight')
 
@@ -248,22 +249,20 @@ def plot_griz_split_vs_color():
 #     plt.savefig('figures/y6a2_piff_v3_allres_v3_dT_de_v_g-i_v2.pdf')
 
 
-def plot_combined_band_vs_mag_color_split():
+def plot_combined_band_vs_mag_color_split(datadir, plotdir):
     
-    datadir = '/pscratch/sd/s/schutt20/y6-psf-validation/psf-residual-diagnostics/output/y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_griz/profiles'
-
     # fig, axs = plt.subplots(3,1, figsize=(8,8), sharey='row')
     fig, axs = plt.subplots(4,1, figsize=(8,10), sharey='row', gridspec_kw={'height_ratios': [1,1,1,0.5]})
 
-    xmin=16
+    xmin=15
     xmax=23
 
     mag_range = f'vs_mag{xmin}-{xmax}'
-    data_version = 1
+    data_version = 'v1'
     
     # SET PLOTTING SETTINGS HERE
-    plot_version = 5
-    order = 4
+    plot_version = 'v1'
+    order = 2
     bands_list = ['griz']
 
     if order == 2:
@@ -295,8 +294,8 @@ def plot_combined_band_vs_mag_color_split():
     col_shape = ['o', 's', 'o', 'd']
     mark_size = [7, 7, 7, 8]
     # mark_size = [5,5,5,6]
-    color_bins = [(0.0, 3.5), (0.0, 1.0), (1.0, 2.6), (2.6, 3.5)]
-    min_x_used_list = [18.2, None, None, None] # just to get a less opaque shaded region
+    color_bins = [(0.0, 3.5), (0.0, 0.8), (0.8, 2.5), (2.5, 3.5)]
+    min_x_used_list = [17., None, None, None] # just to get a less opaque shaded region
 
     
     # load profiles and plot
@@ -358,7 +357,7 @@ def plot_combined_band_vs_mag_color_split():
                     axs[-1].step(
                         bins,
                         # np.concatenate([(bin_data[-1] / np.sum(bin_data[-1])), [0]]),
-                        np.concatenate([[0], (bin_data[-1] / 53705052), [0]]), # normalizes between bands
+                        np.concatenate([[0], (bin_data[-1] / N_STARS), [-1]]), # normalizes between bands
                         where='pre',
                         color=col_list[j],
                         alpha=0.5
@@ -378,25 +377,22 @@ def plot_combined_band_vs_mag_color_split():
     plt.subplots_adjust(wspace=0.05, hspace=0.1)
                 # if col > 0:
                 #     axs[row, col].set_ylabel(None)
-    plotdir = ('/pscratch/sd/s/schutt20/y6-psf-validation/psf-residual-diagnostics/output/'
-               'y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_griz/profile_plots')
     outfn = os.path.join(plotdir, f'{shape}_{mag_range}_{bands}_gi-splits_{plot_version}.pdf')
     plt.savefig(outfn, bbox_inches='tight')
 
 
-def plot_griz_split_vs_mag():
-    datadir = '/pscratch/sd/s/schutt20/y6-psf-validation/psf-residual-diagnostics/output/y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_griz/profiles'
+def plot_griz_split_vs_mag(datadir, plotdir):
 
     fig, axs = plt.subplots(4,1, figsize=(8,10), sharey='row', gridspec_kw={'height_ratios': [1,1,1,0.5]})
 
-    xmin=16
+    xmin=15
     xmax=23
 
     mag_range = f'vs_mag{xmin}-{xmax}'
-    data_version = 1
+    data_version = 'v1'
     
     # SET PLOTTING SETTINGS HERE
-    plot_version = 6
+    plot_version = 'v2'
     order = 2
 
     if order == 2:
@@ -428,7 +424,7 @@ def plot_griz_split_vs_mag():
 
     col_shape = ['s', 'P', 'o', 'd']
     mark_size = [7, 7, 7, 8]
-    min_x_used = [19.36, 18.48, 17.89, 17.56]
+    min_x_used = [17., None, None, None]
     
     # load profiles and plot
     for row, shape in enumerate(shape_strings):
@@ -456,8 +452,9 @@ def plot_griz_split_vs_mag():
                     bbox_to_anchor=(0.5, 1.1),
                     borderaxespad=0.,
                     frameon=False, 
-                    columnspacing=1.5,
-                    handletextpad=0.
+                    columnspacing=4.,
+                    handletextpad=1.,
+                    handlelength=0.,
                 )
                 
                 # plot profile
@@ -475,15 +472,15 @@ def plot_griz_split_vs_mag():
                 )
                 
                 # label min mag used regions
-                if row == 0:
-                    axs[row].annotate(
-                        f'${band}$',
-                        xycoords='data',
-                        xy=(min_x_used[j], ymin_list[row]),
-                        textcoords='offset points',
-                        xytext=(-10, 5),
-                        fontsize=18
-                    )
+                # if row == 0:
+                #     axs[row].annotate(
+                #         f'${band}$',
+                #         xycoords='data',
+                #         xy=(min_x_used[j], ymin_list[row]),
+                #         textcoords='offset points',
+                #         xytext=(-10, 5),
+                #         fontsize=18
+                #     )
                 if (row == 1) or (row == 2):
                     axs[row].set(yticks=e_yticks, yticklabels=e_yticklabels)
 
@@ -498,7 +495,7 @@ def plot_griz_split_vs_mag():
                 axs[-1].step(
                     bins,
                     # np.concatenate([(bin_data[-1] / np.sum(bin_data[-1])), [0]]),
-                    np.concatenate([[0], (bin_data[-1] / 53705052), [0]]), # normalizes between bands
+                    np.concatenate([[0], (bin_data[-1] / N_STARS), [-1]]), # normalizes between bands
                     where='pre',
                     color=col_list[j],
                     alpha=0.4
@@ -531,14 +528,11 @@ def plot_griz_split_vs_mag():
     axs[-1].grid(False)
     plt.subplots_adjust(wspace=0.05, hspace=0.1)
 
-    plotdir = ('/pscratch/sd/s/schutt20/y6-psf-validation/psf-residual-diagnostics/output/'
-               'y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_griz/profile_plots')
     outfn = os.path.join(plotdir, f'{shape}_{mag_range}_{bands}_bandsplit_{plot_version}.pdf')
     plt.savefig(outfn, bbox_inches='tight')
 
 
-def plot_griz_split_vs_sb():
-    datadir = '/pscratch/sd/s/schutt20/y6-psf-validation/psf-residual-diagnostics/output/y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_griz/profiles'
+def plot_griz_split_vs_sb(datadir, plotdir):
 
     fig, axs = plt.subplots(4,1, figsize=(8,10), sharey='row', gridspec_kw={'height_ratios': [1,1,1,0.5]})
 
@@ -645,7 +639,7 @@ def plot_griz_split_vs_sb():
                 axs[-1].step(
                     bins,
                     # np.concatenate([(bin_data[-1] / np.sum(bin_data[-1])), [0]]),
-                    np.concatenate([[0], (bin_data[-1] / 53705052), [0]]), # normalizes between bands
+                    np.concatenate([[0], (bin_data[-1] / N_STARS), [-1]]), # normalizes between bands
                     where='pre',
                     color=col_list[j],
                     alpha=0.4
@@ -677,40 +671,36 @@ def plot_griz_split_vs_sb():
     axs[-1].grid(False)
     plt.subplots_adjust(wspace=0.05, hspace=0.1)
 
-    plotdir = ('/pscratch/sd/s/schutt20/y6-psf-validation/psf-residual-diagnostics/output/'
-               'y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_griz/profile_plots')
     outfn = os.path.join(plotdir, f'{shape}_{mag_range}_{bands}_bandsplit_{plot_version}.pdf')
     plt.savefig(outfn, bbox_inches='tight')
 
  
-def plot_dcr():
+def plot_dcr(datadir, plotdir):
     """Plot delta_e1 and delta_e2 vs DCR_1 and DCR_2 respectively.
     """
 
-    datadir = '/pscratch/sd/s/schutt20/y6-psf-validation/psf-residual-diagnostics/output/y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_griz/profiles'
-
     # fig, axs = plt.subplots(3,1, figsize=(8,8), sharey='row')
-    fig, axs = plt.subplots(2,1, figsize=(8,6))
+    fig, axs = plt.subplots(3,1, figsize=(8,8.5), gridspec_kw={'height_ratios': [1,1,0.6]})
 
     xmin=-0.8
-    xmax=0.8
+    xmax=0.6
     dcr_range_list = [f'vs_dcr1{xmin}-{xmax}', f'vs_dcr2{xmin}-{xmax}']
 
-    data_version = 1
+    data_version = 'v1'
 
     # SET PLOTTING SETTINGS HERE
-    plot_version = 3
-    order = 2
-    band = 'g'
+    plot_version = 'v2'
+    order = 4
+    band = 'r'
 
     if band == 'g':
         color_bins = [(0., 3.5), (0., 0.6), (0.6, 2.2), (2.2, 3.5)]
     elif band == 'r':
         color_bins = [(0., 3.5), (0., 0.8), (0.8, 2.5), (2.5, 3.5)]
     elif band == 'i':
-        color_bins = [(0., 3.5), (0., 1.4), (1.4, 2.7), (2.7, 3.5)]
+        color_bins = [(0., 3.5), (0., 1.0), (1.0, 2.6), (2.6, 3.5)]
     elif band == 'z':
-        color_bins = [(0., 3.5), (0., 1.6), (1.6, 2.7), (2.7, 3.5)]
+        color_bins = [(0., 3.5), (0., 1.0), (1.0, 2.6), (2.6, 3.5)]
 
     xlabel_list = [r'DCR$_1$', r'DCR$_2$']
     if order == 2:
@@ -795,42 +785,59 @@ def plot_dcr():
                 ylabel=ylabel_list[row], plt_zero_line=False, legend_kwargs=legend_kwargs, **profile_kwargs)
 
             axs[row].grid(False)
-            axs[row].set_xlim((-0.8, 0.6))
+            axs[row].set_xlim((-0.85, 0.65))
             axs[row].set(yticks=e_yticks, yticklabels=e_yticklabels)
             # plt.subplots_adjust(wspace=0.05, hspace=0.1)
             
             # plot histogram
-#             bin_width = bin_data[0][1] - bin_data[0][0]
-#             bins = bin_data[0] + bin_width/2
-#             print(bins)
-#             bins = np.concatenate([[bins[0] - bin_width], bins, [bins[-1] + bin_width]])
-#             print(bins, len(bins))
-#             print(bin_data[-1], len(bin_data[-1]))
-#             if j > 0: # don't need histogram of total sample
-#                 axs[-1].step(
-#                     bins,
-#                     # np.concatenate([(bin_data[-1] / np.sum(bin_data[-1])), [0]]),
-#                     np.concatenate([[0], (bin_data[-1] / np.sum(bin_data[-1])), [0]]), # normalizes between bands
-#                     where='pre',
-#                     color=col_list[j],
-#                     alpha=0.5
-#                 )
+            print(bin_data[0])
+            bin_width = bin_data[0][1] - bin_data[0][0]
+            rh_bin_edge = bin_data[0] + bin_width/2
+            bin_edges = np.concatenate([[rh_bin_edge[0] - bin_width], rh_bin_edge, [rh_bin_edge[-1] + bin_width]])
+            print(bin_edges, len(bin_edges))
+            print(bin_data[-1], len(bin_data[-1]))
+            if j > 0: # don't need histogram of total sample
+                if row == 0:
+                    ls='-'
+                else:
+                    ls=':'
+                axs[-1].step(
+                    bin_edges,
+                    # np.concatenate([(bin_data[-1] / np.sum(bin_data[-1])), [0]]),
+                    np.concatenate([[0], (bin_data[-1] / np.sum(bin_data[-1])), [-1]]), # normalizes between bands
+                    where='pre',
+                    color=col_list[j],
+                    alpha=0.7,
+                    ls=ls,
+                    lw=3,
+                )
+        
         axs[row].set_xlabel(xlabel)
         axs[row].axhline(0, color='k', ls='-', lw=1., alpha=0.5)
 
     # axs[0].set_xlim(xmin, 0.6) #dcr_1 has smaller range
+    axs[-1].step(-10, 0, color='k', ls='-', label=r'DCR$_1$', lw=3)
+    axs[-1].step(-10, 0, color='k', ls=':', label=r'DCR$_2$', lw=3)
     axs[1].legend([], frameon=False)
 
+    axs[-1].set(xlim=(xmin-0.05, xmax+0.05),
+        ylabel='Number\ndensity',
+        ylim=(0, 0.4),
+        yticks=[0., 0.2, 0.4]
+    )
+    axs[-1].grid(False)
+    axs[-1].legend(
+        bbox_to_anchor=(1, 1),
+        borderaxespad=0.4,
+        loc="upper right",
+        frameon=False,
+        fontsize=15,
+        handlelength=1.75,
 
-    # axs[-1].set(xlabel=xlabel, xlim=(xmin-0.2, xmax+0.2),
-   #      ylim=(0, 0.045), ylabel='Number\ndensity', yticks=[0, 0.02, 0.04]
-    # )
-    # axs[-1].grid(False)
+    )
     plt.subplots_adjust(hspace=0.4)
                 # if col > 0:
                 #     axs[row, col].set_ylabel(None)
-    plotdir = ('/pscratch/sd/s/schutt20/y6-psf-validation/psf-residual-diagnostics/output/'
-               'y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_griz/profile_plots')
     outfn = os.path.join(plotdir, f'{shape}_{dcr_range}_{band}_gi-splits_{plot_version}.pdf')
     plt.savefig(outfn, bbox_inches='tight')
 
@@ -838,17 +845,23 @@ def plot_dcr():
 def main():
 
     args = parse_args()
+    datadir = ('/pscratch/sd/s/schutt20/y6-psf-validation/psf-residual-diagnostics/output/'
+               'y6a2_piff_v3_HOMs_BFD_foot+fg-131k-v2_goodexp_griz/profiles')
+    plotdir = ('/pscratch/sd/s/schutt20/y6-psf-validation/psf-residual-diagnostics/output/'
+               'y6a2_piff_v3_HOMs_BFD_foot+fg-131k-v2_goodexp_griz/profile_plots')
 
+    if not os.path.exists(plotdir):
+        os.makedirs(plotdir)
     if args.plot_type == 'mag_colorsplit':
-        plot_combined_band_vs_mag_color_split()
+        plot_combined_band_vs_mag_color_split(datadir, plotdir)
     elif args.plot_type == 'color_bandsplit':
-        plot_griz_split_vs_color()
+        plot_griz_split_vs_color(datadir, plotdir)
     elif args.plot_type == 'mag_bandsplit':
-        plot_griz_split_vs_mag()
+        plot_griz_split_vs_mag(datadir, plotdir)
     elif args.plot_type == 'sb_bandsplit':
-        plot_griz_split_vs_sb()
+        plot_griz_split_vs_sb(datadir, plotdir)
     elif args.plot_type == 'dcr':
-        plot_dcr()
+        plot_dcr(datadir, plotdir)
     
 if __name__ == '__main__':        
     main()

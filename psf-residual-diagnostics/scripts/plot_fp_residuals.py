@@ -37,10 +37,10 @@ plt.style.use('default.mplstyle')
 # Note: modifications made in a function to a global dictionary persist 
 # outside of the function. This is not true of immutables unless the `global`
 # keyword is used to define the variable in the function.
-hexbin_kw = {'gridsize':500, 'mincnt':1, 'vmin':-1, 'vmax':1, 'cmap':'RdBu_r'}
+hexbin_kw = {'gridsize':500, 'mincnt':1, 'vmin':-1, 'vmax':1, 'cmap':'RdBu_r', 'rasterized':True}
 cbar_kw = {}
 cbax_kw = {'ylabel': None}
-plot_kw = {'subplot_dims': (1,1), 'figsize': (5,4), 'data':[None], 'title':None,
+plot_kw = {'subplot_dims': (1,1), 'figsize': (7,6), 'data':[None], 'title':None,
            'cbar_kw': cbar_kw, 'cbax_kw': cbax_kw}
 
 def parse_args():
@@ -54,8 +54,8 @@ def parse_args():
         help='Path to input Piff catalog.'
     )
     parser.add_argument('--piffmask',
-        default=('/global/cfs/cdirs/des/schutt20/catalogs/y6a2_piff/v3_HOM_bfd'
-                 '/y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_griz_mask.npy'),
+        default=('/pscratch/sd/s/schutt20/y6a2_piff_testing/catalogs/'
+                 'y6a2_piff_v3_HOMs_BFD_foot+fg-131k-v2_goodexp_griz_mask.npy'),
 
         type=str,
         help='Path to mask for input Piff catalog.'
@@ -116,11 +116,11 @@ def parse_args():
         type=str,
         required=True,
         help=("Version number to tag output filenames. Filenames will be formatted as"
-              " {band}_{plot_type}_{version}.pdf/pkl. Required.")
+              " {band}_{plot_type}_{order}_{version}.pdf/pkl. Required.")
     )
     parser.add_argument('--outdir',
         default=('/pscratch/sd/s/schutt20/y6-psf-validation/psf-residual-diagnostics/'
-                 'output/y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_griz/focal_plane/'),
+                 'output/y6a2_piff_v3_HOMs_BFD_foot+fg-131k-v2_goodexp_griz/focal_plane/'),
         type=str,
         help=('Directory to save output data, plots, and logfiles.'
               ' Each will be saved in separate subdirs.')
@@ -283,7 +283,7 @@ def plot_e1e2(piffcat, order):
 
     vmax = 0.05
     plot_kw['subplot_dims'] = (1,2)
-    plot_kw['figsize'] = (9,4)
+    plot_kw['figsize'] = (14,6)
     plot_kw['title'] = None
     hexbin_kw['vmin'] = -vmax
     hexbin_kw['vmax'] = vmax
@@ -303,7 +303,7 @@ def plot_e1e2(piffcat, order):
         ax.text(
             0.05, 0.97,
             label,
-            fontsize=18,
+            fontsize=22,
             horizontalalignment='left',
             verticalalignment='top',
             transform=ax.transAxes
@@ -323,7 +323,7 @@ def plot_dT_frac(piffcat, order='second'):
         vmax = 0.025
         cbax_kw['ylabel'] = r'$\delta T^{(4)}/T^{(4)}$'
     plot_kw['subplot_dims'] = (1,1)
-    plot_kw['figsize'] = (5,4)
+    plot_kw['figsize'] = (7,6)
     plot_kw['title'] = None
     hexbin_kw['vmin'] = -vmax
     hexbin_kw['vmax'] = vmax
@@ -343,7 +343,7 @@ def plot_de1e2(piffcat, order):
     # set plotting config
     vmax = 0.005
     plot_kw['subplot_dims'] = (1,2)
-    plot_kw['figsize'] = (9,4)
+    plot_kw['figsize'] = (14,6)
     plot_kw['title'] = None
     hexbin_kw['vmin'] = -vmax
     hexbin_kw['vmax'] = vmax
@@ -364,7 +364,7 @@ def plot_de1e2(piffcat, order):
         ax.text(
             0.05, 0.97,
             label,
-            fontsize=18,
+            fontsize=22,
             horizontalalignment='left',
             verticalalignment='top',
             transform=ax.transAxes
@@ -429,22 +429,22 @@ def main():
 
     # write log of command line args
     if args.n_rows is None:
-        out_tag = f'{args.band}_{args.plot_type}_{args.out_version}'
+        out_tag = f'{args.band}_{args.plot_type}_order{args.order}_{args.out_version}'
     else:
-        out_tag = f'{args.band}_{args.plot_type}_{args.n_rows}rows_{args.out_version}'
+        out_tag = f'{args.band}_{args.plot_type}_order{args.order}_{args.n_rows}rows_{args.out_version}'
 
     write_log(args, args.outdir, out_tag)
 
     # load data or read in piff catalog
     if args.load_data:
-        in_tag = f'{args.band}_{args.plot_type}_{args.in_version}'
+        in_tag = f'{args.band}_{args.plot_type}_order{args.order}_{args.in_version}'
         polycol_list = load_data(args.outdir, in_tag)
         piffcat = None
     else:
+        mask = np.load(args.piffmask)
         piffcat = get_cat_recarr(args.piffcat)
 
         print('Applying mask.')
-        mask = np.load(args.piffmask)
         piffcat = piffcat[mask]
         print('Done.')
 

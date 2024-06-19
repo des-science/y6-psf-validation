@@ -17,10 +17,10 @@ def parse_args():
         type=str,
         help="Single band string (e.g. 'g' or 'r')."
     )
-    parser.add_argument('--order',
-        type=int,
-        help="2 or 4 as an int"
-    )
+#     parser.add_argument('--order',
+#         type=int,
+#         help="2 or 4 as an int"
+#     )
     
     args = parser.parse_args()
 
@@ -40,7 +40,8 @@ def plot_bin_res(min_edge, max_edge, bins, bin_res, bin_res_err, lims=(-0.0075, 
         alph = 0.7 # alpha value for plotting
 
     if restype == 'T':
-        ylabel = r'$\delta T^{(2)}/T^{(2)}$'
+        ylabel = r'$\delta T/T$'
+        # ylabel = r'$\delta T^{(2)}/T^{(2)}$'
         # ylabel = r'$\delta T \quad [\rm{arcsec}^2]$'
         # ylabel = r'Size residual [arcsec$^2$]'
         # ylabel = 'Fractional size residual'
@@ -69,18 +70,20 @@ def plot_bin_res(min_edge, max_edge, bins, bin_res, bin_res_err, lims=(-0.0075, 
     
     return ax
 
-def plot_profile(y3_binned_list, y6_binned_list, outfile, **profile_kwargs):
+def plot_profile(band, y3_binned_list, y6_2nd_binlist, y6_4th_binlist, outfile, **profile_kwargs):
 
     legend_kwargs=dict(
-            ncol=4,
-            loc='upper right',
-            borderaxespad=0.2,
+            ncol=1,
+            loc='center left',
+            handlelength=1.5,
+            handletextpad=0.1,
+            borderaxespad=0.,
+            borderpad=0.4,
             frameon=False, 
-            framealpha=1.,
             fancybox=False,
-            bbox_to_anchor=(0.5, 1.15)
+            bbox_to_anchor=(1.01, 0.5)
     )
-    fig, axs = plt.subplots(1,2, figsize=(8,3), sharey='row', gridspec_kw=dict(wspace=0.1))
+    fig, axs = plt.subplots(1,3, figsize=(12,3), sharey='all', gridspec_kw=dict(wspace=0.1))
     col_list = ['c','orange','r']
     ymin = -0.03
     ymax = -ymin
@@ -91,25 +94,47 @@ def plot_profile(y3_binned_list, y6_binned_list, outfile, **profile_kwargs):
     mark_shape = ['s', 'o', 'd']
     mark_size = [6, 6, 7]
     # mark_size = [5,5,5,6]
-    color_bins = [(0.0, 3.5), (0.0, 1.0), (1.0, 2.6), (2.6, 3.5)]
+    
+    if band == 'g':
+        color_bins = [(0., 0.6), (0.6, 2.2), (2.2, 3.5)]
+    elif band == 'r':
+        color_bins = [(0., 0.8), (0.8, 2.5), (2.5, 3.5)]
+    elif band == 'i':
+        color_bins = [(0., 1.4), (1.4, 2.7), (2.7, 3.5)]
+    elif band == 'z':
+        color_bins = [(0., 1.6), (1.6, 2.7), (2.7, 3.5)]
+
     min_edge = 0.
     max_edge = 65.
 
-    axs[0].set_title('Y3')
+    axs[0].set_title('Y3, 2nd order', fontsize=18)
     for i, bin_out, color, mark, marksize in zip(range(3), y3_binned_list, col_list, mark_shape, mark_size):
+
         (bins, bin_dT, bin_dT_err, bin_dTfrac, bin_dTfrac_err,
             bin_de1, bin_de1_err, bin_de2, bin_de2_err) = bin_out
         ax3 = plot_bin_res(min_edge, max_edge, bins, bin_dTfrac, bin_dTfrac_err, lims=(ymin, ymax),
-                     restype='T', year='Y3', color=color, label=i, axes=axs[0], marker=mark, markersize=marksize)
-    
-    axs[1].set_title('Y6')
-    for i, bin_data, color, mark, marksize in zip(range(3), y6_binned_list, col_list, mark_shape, mark_size):
+                     restype='T', year='Y3', color=color, axes=axs[0], marker=mark, markersize=marksize)
+
+    axs[1].set_title('Y6, 2nd order', fontsize=18)
+    for i, bin_data, color, mark, marksize in zip(range(3), y6_2nd_binlist, col_list, mark_shape, mark_size):
         [x_bins, bin_shape, bin_shape_err, no_in_bin] = np.split(bin_data, 4, axis=1)
         print(np.sum(no_in_bin))
         ax6 = plot_bin_res(min_edge, max_edge, x_bins.flatten(), bin_shape.flatten(), bin_shape_err.flatten(), lims=(ymin, ymax),
-                     restype='T', year='Y6', color=color, label=i, axes=axs[1], marker=mark, markersize=marksize)
+                     restype='T', year='Y6', color=color, axes=axs[1], marker=mark, markersize=marksize)
+
+    axs[2].set_title('Y6, 4th order', fontsize=18)
+    for i, bin_data, color, mark, marksize in zip(range(3), y6_4th_binlist, col_list, mark_shape, mark_size):
+        loedge = '{0:3.1f}'.format(color_bins[i][0])
+        hiedge = '{0:3.1f}'.format(color_bins[i][1])
+        
+        [x_bins, bin_shape, bin_shape_err, no_in_bin] = np.split(bin_data, 4, axis=1)
+        print(np.sum(no_in_bin))
+        ax64 = plot_bin_res(min_edge, max_edge, x_bins.flatten(), bin_shape.flatten(), bin_shape_err.flatten(), lims=(ymin, ymax),
+                     restype='T', year='Y6', color=color, label=r'$%s < g-i < %s$'%(loedge, hiedge), axes=axs[2], marker=mark, markersize=marksize)
 
     axs[1].set_ylabel(None)
+    axs[2].set_ylabel(None)
+    axs[2].legend(**legend_kwargs)
     for ax in axs:
         ax.grid(False)
         ax.set_xticks([0, 30, 60])
@@ -141,11 +166,13 @@ def main():
   
     y3_binned_list = load_profile('/pscratch/sd/s/schutt20/y6a2_piff_testing/notebooks_active/star_colors/psf-y3a1-v29_x_y6gold20_bin-res-v-fp-rad_3colsplit_g.npy')
 
-    y6_binned_g_1 = load_profile(f'/pscratch/sd/s/schutt20/y6-psf-validation/psf-residual-diagnostics/output/y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_griz/profiles/dT{args.order}frac_vs_rad0-65_{args.band}_{blue}_v2.npy')
-    y6_binned_g_2 = load_profile(f'/pscratch/sd/s/schutt20/y6-psf-validation/psf-residual-diagnostics/output/y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_griz/profiles/dT{args.order}frac_vs_rad0-65_{args.band}_{mid}_v2.npy')
-    y6_binned_g_3 = load_profile(f'/pscratch/sd/s/schutt20/y6-psf-validation/psf-residual-diagnostics/output/y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_griz/profiles/dT{args.order}frac_vs_rad0-65_{args.band}_{red}_v2.npy')
-    y6_binned_list = [y6_binned_g_1, y6_binned_g_2, y6_binned_g_3]
-    plot_profile(y3_binned_list, y6_binned_list, args.outfile)
+#     y6_binned_g_1 = load_profile(f'/pscratch/sd/s/schutt20/y6-psf-validation/psf-residual-diagnostics/output/y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_griz/profiles/dT{args.order}frac_vs_rad0-65_{args.band}_{blue}_v2.npy')
+#     y6_binned_g_2 = load_profile(f'/pscratch/sd/s/schutt20/y6-psf-validation/psf-residual-diagnostics/output/y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_griz/profiles/dT{args.order}frac_vs_rad0-65_{args.band}_{mid}_v2.npy')
+#     y6_binned_g_3 = load_profile(f'/pscratch/sd/s/schutt20/y6-psf-validation/psf-residual-diagnostics/output/y6a2_piff_v3_HOMs_BFD_v1_hsmask-v4_goodexp_griz/profiles/dT{args.order}frac_vs_rad0-65_{args.band}_{red}_v2.npy')
+    y6_2nd_binlist = [load_profile(f'/pscratch/sd/s/schutt20/y6-psf-validation/psf-residual-diagnostics/output/y6a2_piff_v3_HOMs_BFD_foot+fg-131k-v2_goodexp_griz/profiles/dT2frac_vs_rad0-65_{args.band}_{color}_v1.npy') for color in [blue, mid, red]]
+    y6_4th_binlist = [load_profile(f'/pscratch/sd/s/schutt20/y6-psf-validation/psf-residual-diagnostics/output/y6a2_piff_v3_HOMs_BFD_foot+fg-131k-v2_goodexp_griz/profiles/dT4frac_vs_rad0-65_{args.band}_{color}_v1.npy') for color in [blue, mid, red]]
+    # y6_binned_list = [y6_binned_g_1, y6_binned_g_2, y6_binned_g_3]
+    plot_profile(args.band, y3_binned_list, y6_2nd_binlist, y6_4th_binlist, args.outfile)
 
 if __name__ == '__main__':        
     main()
